@@ -104,7 +104,7 @@ typedef struct Allocator Allocator;
 /**
  * @brief Initial capacity (number of elements) for new vectors
  */
-#define VEC_DEFAULT_SIZE 16
+#define VEC_DEFAULT_SIZE 4
 
 /* ============================================================================
  * Internal Implementation Macros - Do Not Use Directly

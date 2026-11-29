@@ -7,9 +7,6 @@
 #include <ctype.h>
 #include <string.h>
 
-#define FNV_OFFSET 2166136261u
-#define FNV_PRIME    16777619u
-
 typedef struct {
     Allocator   *allocator;
     ZState      *state;
@@ -80,12 +77,7 @@ ZTokenStream *maketokstream(Allocator *allocator, ZToken **tokens, ZTokenStream 
 // (and legal C), so exempt it from -fsanitize=unsigned-integer-overflow.
 NOSANITIZE("unsigned-integer-overflow")
 u32 hashStr(const char *buff, size_t len) {
-    u32 hash = FNV_OFFSET;
-    for (size_t i = 0; i < len; i++) {
-        hash ^= (u8)(buff[i]);
-        hash *= FNV_PRIME;
-    }
-    return hash;
+    return (u32)zs_hash(zsv_new(buff, len));
 }
 
 ZTokenType findKeyword(ZState *state, const char *ident, size_t len) {
@@ -151,8 +143,8 @@ bool tokeneq(ZToken *a, ZToken *b) {
 }
 
 static inline void setSourceLoc(ZLexer *l, ZToken *tok) {
-    tok->col = l->col;
-    tok->row = l->row;
+    // tok->col = l->col;
+    // tok->row = l->row;
     tok->file_id = zfile_id(l->file);
 }
 
@@ -179,11 +171,8 @@ static void next(ZLexer *l) {
     l->current++;
 }
 
-static void skip(ZLexer *l, u8 chars) {
-    while (chars) {
-        next(l);
-        chars--;
-    }
+static inline void skip(ZLexer *l, u8 chars) {
+    while (chars-- > 0) next(l);
 }
 
 static u32 decodeUtf8(char **src) {
@@ -342,8 +331,8 @@ static ZToken *_scanString(ZLexer *l, const char *begin, const char *end, bool n
             );
             setSourceLoc(l, lit);
             vecpush(list, lit);
-            l->col += src.col;
-            l->current = src.current;
+            l->col          += src.col;
+            l->current      = src.current;
             ZToken **stream = scanInterpolatedString(l);
             vecunion(list, stream, veclen(stream));
             src = *l;
@@ -360,8 +349,8 @@ static ZToken *_scanString(ZLexer *l, const char *begin, const char *end, bool n
     }
     else {
         ZToken *tok = tok_new(l, TOK_STR_LIT, start - 1, l->current);
-        tok->row    = l->row;
-        tok->col    = l->col;
+        // tok->row    = l->row;
+        // tok->col    = l->col;
         zlog(l->state, tok, Z1003);
         return NULL;
     }
@@ -497,8 +486,8 @@ static ZToken *scanBinNumber(ZLexer *l) {
         ZToken *tok     = maketoken(
             a, TOK_INT_LIT, zfile_id(l->file), offset, len
         );
-        tok->row = l->row;
-        tok->col = l->col;
+        // tok->row = l->row;
+        // tok->col = l->col;
         error(
             l->state, tok,
             "Invalid binary literal"
@@ -644,8 +633,9 @@ static void skipMultilineComments(ZLexer *l) {
 }
 
 ZLexer *makelexer(Allocator *allocator, ZState *state, ZFile *file) {
-    ZLexer *self = zalloc(allocator, ZLexer);
-    char *program = zfile_content(file);
+    ZLexer *self    = zalloc(allocator, ZLexer);
+    char *program   = zfile_content(file);
+    usize len       = strlen(program);
 
     self->allocator     = allocator;
     self->row           = 1;
@@ -657,6 +647,9 @@ ZLexer *makelexer(Allocator *allocator, ZState *state, ZFile *file) {
     self->state         = state;
     self->sawNewline    = true;  // First token is "after" a newline
     self->depth         = 0;
+
+    vecreservewith(self->tokens, len >> 2, allocator);
+
     return self;
 }
 
@@ -696,6 +689,18 @@ static bool emitNextToken(ZLexer *l, ZToken **curr) {
     return true;
 }
 
+static vec(u32) scanLineStarts(Allocator *allocator, const char *content) {
+    vec(u32) line_starts = NULL;
+    usize len = strlen(content);
+    vecreservewith(line_starts, len / 30 + 1, allocator);
+    vecpush(line_starts, 0);
+
+    for (const char *cur = content; (cur = strchr(cur, '\n')); cur++)
+        vecpush(line_starts, (u32)(cur + 1 - content));
+
+    return line_starts;
+}
+
 static ZToken **scanFile(Allocator *allocator, ZState *state, ZFile *f) {
     ZLexer *l = makelexer(allocator, state, f);
     ZToken *curr;
@@ -709,6 +714,8 @@ static ZToken **scanFile(Allocator *allocator, ZState *state, ZFile *f) {
         }
 
     }
+    vec(u32) line_starts = scanLineStarts(allocator, zfile_content(f));
+    zfile_set_line_starts(f, line_starts);
     return l->tokens;
 }
 

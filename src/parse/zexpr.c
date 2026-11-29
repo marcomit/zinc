@@ -9,9 +9,8 @@ static ZNode *parseLit(ZParser *parser) {
     ZToken *start = peek(parser);
     if (!start) return NULL;
     if (start->type != TOK_STREAM) {
-        ZNode *node         = makenode(parser->allocator, NODE_LITERAL);
-        node->literalTok    = consume(parser);
-        node->tok           = start;
+        ZNode *node = makenode(parser->allocator, NODE_LITERAL);
+        node->tok   = consume(parser);
         return setspan(parser, node, start);
     }
 
@@ -82,9 +81,8 @@ ZNode *parsePrimary(ZParser *parser) {
             ZNode *structlit = tryParse(parser, parseStructLit(parser));
             if (structlit) return structlit;
         }
-        ZNode *node         = makenode(parser->allocator, NODE_IDENTIFIER);
-        node->identNode.tok = consume(parser);
-        node->tok           = node->identNode.tok;
+        ZNode *node = makenode(parser->allocator, NODE_IDENTIFIER);
+        node->tok   = consume(parser);
         return setspan(parser, node, start);
     } else if (checkMask(parser, TOK_LITERAL)) {
         return parseLit(parser);
@@ -110,7 +108,6 @@ ZNode *parsePrimary(ZParser *parser) {
 
             ZNode *ident                = makenode(parser->allocator, NODE_IDENTIFIER);
             ident->tok                  = consume(parser);
-            ident->identNode.tok        = ident->tok;
             setspan(parser, ident, base);
             node->memberAccess.object   = ident;
             node->memberAccess.field    = consume(parser);
@@ -191,8 +188,6 @@ static ZNode *parseMemberAccess(ZParser *parser, ZNode *previous) {
             start->file_id, start->offset + start->len
         );
         member->len = 0;
-        member->row = start->row;
-        member->col = start->col;
 #endif
     } else {
         member = consume(parser);
@@ -687,7 +682,6 @@ ZNode *_parseStructLit(ZParser *parser, ZToken **chain) {
         } else if (check(parser, TOK_COMMA) || check(parser, TOK_RBRACKET)) {
             expr = makenode(parser->allocator, NODE_IDENTIFIER);
             expr->tok = tok;
-            expr->identNode.tok = tok;
             setspan(parser, expr, tok);
         } else {
             zlog(parser->state, peek(parser), Z2030, peek(parser));

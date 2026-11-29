@@ -863,7 +863,7 @@ static void pool_worker(ZTaskCtx *task_ctx) {
     ZParser *parser     = (ZParser *)task_ctx->ctx;
     parser->allocator   = task_ctx->allocator;
     useAllocator(task_ctx->allocator);
-    ZLog ***prevSink    = setLogSink(&parser->logs);
+    ZLog **prevSink    = setLogSink(&parser->logs);
 
     ZToken **tokens     = ztokenize(
         parser->allocator, parser->state, parser->file

@@ -28,9 +28,11 @@ typedef enum {
 
 typedef struct ZToken ZToken;
 
+typedef struct { u32 row, col; } ZTokenPosition;
+
 struct ZToken {
     union { char *str; i64 integer; f64 floating; bool boolean; ZToken **stream; };
-    u32 file_id, offset, len, row, col;
+    u32 file_id, offset, len;
     u8  type;
     bool newlineBefore;
 };

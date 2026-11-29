@@ -104,11 +104,6 @@ const char *tokline(ZState *state, ZToken *t) {
     return line;
 }
 
-u32 tokcol(ZToken *t) {
-    if (!t) return 0;
-    return t->col >= t->len ? t->col - t->len + 1 : 1;
-}
-
 zsv toksv(ZState *state, ZToken *t) {
     const char *src = toksource(state, t);
     if (!src) return zsv_new(NULL, 0);

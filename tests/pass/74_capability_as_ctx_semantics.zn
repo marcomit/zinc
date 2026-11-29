@@ -1,0 +1,28 @@
+c :: foreign {
+    printf: fn (*char, ..) void
+}
+
+Tag :: struct {
+    val: i32
+}
+
+Ctx :: struct {
+    id: i32
+    #as tag: Tag
+}
+
+leaf  :: fn () i32 with t: Tag -> t.val
+mid   :: fn () i32 with Ctx -> leaf()
+bump  :: fn () void with t: Tag { t.val = t.val + 1 }
+
+main :: fn () i32 {
+    with ctx := Ctx { id = 1, tag = .{ val = 7 } } {
+        c.printf("through ctx: %d\n", mid())
+        with Tag { val = 99 } {
+            c.printf("override then ctx: %d\n", mid())
+        }
+        bump()
+        c.printf("after bump: %d %d\n", leaf(), ctx.tag.val)
+    }
+    return 0
+}

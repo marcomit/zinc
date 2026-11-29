@@ -290,7 +290,7 @@ char *manglingIdent(ZNode *ident) {
     switch (ref->type) {
     case NODE_FUNC:     return ref->funcDef.mangled;
     case NODE_FOREIGN:  return ref->foreignDecl.name->str;
-    default:            return ident->identNode.tok->str;
+    default:            return ident->tok->str;
     }
 }
 

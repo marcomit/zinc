@@ -352,9 +352,7 @@ struct ZNode {
         } module;
 
         ZInterpolation      **interpolation;
-        ZToken              *literalTok;
         struct {
-            ZToken          *tok;
             char            *mangled;
             ZSymbol         *sym;
             ZNode           *ref;

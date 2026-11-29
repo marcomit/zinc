@@ -29,14 +29,16 @@ void emitRuntimeDebugPrint(ZCodegen *ctx, ZToken *tok, const char *message) {
     ZMIRValueRef func           = ZMIRGetNamedFunction(ctx->mod, "printf");
     if (!func) func             = ZMIRAddFunction(ctx->mod, "printf", funcType);
 
-    const char *fmt = "%s:%llu:%llu: %s\n";
-    const char *file = tokfilename(ctx->state, tok);
+    const char *fmt     = "%s:%u:%u: %s\n";
+    ZFile *f            = zfile_get(ctx->state->fileTable, tok->file_id);
+    const char *file    = zfile_name(f);
+    ZTokenPosition pos  = zfile_getpos(f, tok->offset);
     ZMIRBuildCall2(
         ctx->builder, funcType, func, (ZMIRValueRef[]){
             ZMIRBuildGlobalString(ctx->builder, fmt, label(ctx, "fmt")),
             ZMIRBuildGlobalString(ctx->builder, file ? file : "<unknown>", label(ctx, "file")),
-            ZMIRConstInt(i64Type, tok->row, 0),
-            ZMIRConstInt(i64Type, tokcol(tok), 0),
+            ZMIRConstInt(i64Type, pos.row, 0),
+            ZMIRConstInt(i64Type, pos.col, 0),
             ZMIRBuildGlobalString(ctx->builder, message, label(ctx, "msg")),
         }, 5, ""
     );
@@ -49,14 +51,16 @@ void emitRuntimePanic(ZCodegen *ctx, ZToken *tok, ZMIRValueRef msg) {
     ZMIRValueRef func           = ZMIRGetNamedFunction(ctx->mod, "printf");
     if (!func) func             = ZMIRAddFunction(ctx->mod, "printf", funcType);
 
-    const char *fmt = "%s:%llu:%llu: %s\n";
-    const char *file = tokfilename(ctx->state, tok);
+    const char *fmt = "%s:%u:%u: %s\n";
+    ZFile *f            = zfile_get(ctx->state->fileTable, tok->file_id);
+    const char *file    = zfile_name(f);
+    ZTokenPosition pos  = zfile_getpos(f, tok->offset);
     ZMIRBuildCall2(
         ctx->builder, funcType, func, (ZMIRValueRef[]){
             ZMIRBuildGlobalString(ctx->builder, fmt, label(ctx, "fmt")),
             ZMIRBuildGlobalString(ctx->builder, file ? file : "<unknown>", label(ctx, "file")),
-            ZMIRConstInt(i64Type, tok->row, 0),
-            ZMIRConstInt(i64Type, tokcol(tok), 0),
+            ZMIRConstInt(i64Type, pos.row, 0),
+            ZMIRConstInt(i64Type, pos.col, 0),
             msg,
         }, 5, ""
     );

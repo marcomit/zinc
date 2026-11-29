@@ -1,3 +1,4 @@
+#include "zinc/ztok.h"
 #include "zlsp.h"
 #include "zinc/zinc.h"
 #include "zvisit.h"
@@ -5,13 +6,14 @@
 #include <ctype.h>
 #include <string.h>
 
-Json *range_from_token(Allocator *a, ZToken *tok) {
+Json *range_from_token(Allocator *a, ZFile *f, ZToken *tok) {
     Json *start = JsonMap(a, NULL);
     Json *end   = JsonMap(a, NULL);
     Json *range = JsonMap(a, NULL);
 
-    int line    = tok ? (int)tok->row - 1 : 0;
-    int col     = tok ? (int)tok->col - (int)tok->len : 0;
+    ZTokenPosition pos = tok ? zfile_getpos(f, tok->offset) : INVALID_TOKEN_POSITION;
+    int line    = tok ? (int)pos.row - 1 : 0;
+    int col     = tok ? (int)pos.col - 1 : 0;
     int row     = tok ? (int)tok->len : 0;
 
     JsonSet(a, start,  "line",         JsonNumber(a, line));
@@ -210,18 +212,20 @@ void lsp_analyze(LspContext *ctx, const char *uri, char *text, int version) {
 }
 
 typedef struct {
-    LspPosition pos;
+    ZFile *file;
     ZNode **path;
     ZScope *scope;
     Allocator *allocator;
+    LspPosition pos;
 } ZPositionLookup;
 
-static inline int compare_token_position(ZToken *tok, LspPosition pos) {
-    int line = (int)tok->row - 1;
+static inline int compare_token_position(ZFile *f, ZToken *tok, LspPosition pos) {
+    ZTokenPosition p = zfile_getpos(f, tok->offset);
+    int line = (int)p.row - 1;
     if (line != pos.line) return line - pos.line;
 
     usize len = tok->len;
-    usize end = tok->col;
+    usize end = p.col - 1 + len;
 
     if (end <= (usize)pos.character) return -1;
     if (end - len > (usize)pos.character) return 1;
@@ -235,8 +239,8 @@ static ZVisitorState visit_position(ZNode *node, ZClientData data) {
 
     LspPosition pos = res->pos;
 
-    if (compare_token_position(node->start, pos) > 0 ||
-        compare_token_position(node->end,   pos) < 0) {
+    if (compare_token_position(res->file, node->start, pos) > 0 ||
+        compare_token_position(res->file, node->end,   pos) < 0) {
         return Z_BREAK;
     }
     vecpushwith(res->path, node, res->allocator);
@@ -248,7 +252,9 @@ static ZVisitorState visit_position(ZNode *node, ZClientData data) {
 
 ZScope *scope_from_position(LspModule *mod, LspPosition pos) {
     ZPositionLookup res = {
-        .pos = pos, .path = NULL, .scope = NULL, .allocator = zfile_allocator(mod->file)
+        .file = mod->file,
+        .pos = pos, .path = NULL,
+        .scope = NULL, .allocator = zfile_allocator(mod->file)
     };
     ZVisitor v = {
         .visit = visit_position,
@@ -284,8 +290,7 @@ static isize token_index_from_position(LspModule *mod, LspPosition pos) {
     ZToken **toks = mod->tokens;
     while (start < end) {
         usize mid = start + (end - start) / 2;
-
-        int comp = compare_token_position(toks[mid], pos);
+        int comp = compare_token_position(mod->file, toks[mid], pos);
         if (comp == 0) return (isize)mid;
         else if (comp < 0) start = mid + 1;
         else end = mid;
@@ -300,8 +305,9 @@ ZToken *token_from_position(LspModule *mod, LspPosition pos) {
 }
 
 typedef struct {
-    LspPosition pos;
     ZNode       *member;
+    ZFile       *file;
+    LspPosition pos;
 } ZMemberLookup;
 
 static ZVisitorState visit_member(ZNode *node, ZClientData data) {
@@ -310,10 +316,11 @@ static ZVisitorState visit_member(ZNode *node, ZClientData data) {
 
     ZToken *field = node->memberAccess.field;
     if (!field || field->file_id == ANON_FILE_ID) return Z_CONTINUE;
+    ZTokenPosition pos = zfile_getpos(res->file, field->offset);
 
     int len = (int)field->len;
-    int end = (int)field->col;
-    if ((int)field->row - 1 == res->pos.line &&
+    int end = (int)pos.col - 1 + len;
+    if ((int)pos.row - 1 == res->pos.line &&
         end - len <= res->pos.character && res->pos.character <= end) {
         res->member = node;
         return Z_STOP;
@@ -322,7 +329,7 @@ static ZVisitorState visit_member(ZNode *node, ZClientData data) {
 }
 
 ZNode *member_from_position(LspModule *mod, LspPosition pos) {
-    ZMemberLookup res = { .pos = pos, .member = NULL };
+    ZMemberLookup res = { .file = mod->file, .pos = pos, .member = NULL };
     ZVisitor v = {
         .visit = visit_member,
         .clientData = &res
@@ -450,10 +457,12 @@ static void list_import_paths(LspCompletionItem **items, char *prefix) {
 
 /* ================== Completion context ================== */
 
-static bool token_touches(ZToken *tok, LspPosition pos) {
-    if (!tok || (int)tok->row - 1 != pos.line) return false;
-    int end     = (int)tok->col;
-    int start   = end - (int)tok->len;
+static bool token_touches(ZFile *f, ZToken *tok, LspPosition pos) {
+    if (!tok) return false;
+    ZTokenPosition p = zfile_getpos(f, tok->offset);
+    if ((int)p.row - 1 != pos.line) return false;
+    int start   = (int)p.col - 1;
+    int end     = start + (int)tok->len;
     return start <= pos.character && pos.character <= end;
 }
 
@@ -531,7 +540,7 @@ LspCompletionContext get_completion_context(LspModule *mod, LspPosition pos) {
     cc.token    = tok;
 
 #if Z_LSP
-    if (tok && compare_token_position(tok, pos) == 0 &&
+    if (tok && compare_token_position(mod->file, tok, pos) == 0 &&
         (tok->type == TOK_STR_LIT || tok->type == TOK_COMMENT)) {
         cc.kind = LSP_COMPLETION_NONE;
         return cc;
@@ -541,7 +550,7 @@ LspCompletionContext get_completion_context(LspModule *mod, LspPosition pos) {
 
     ZToken *word    = NULL;
     ZToken *anchor  = tok;
-    if (tok && tok->type == TOK_IDENT && token_touches(tok, pos)) {
+    if (tok && tok->type == TOK_IDENT && token_touches(mod->file, tok, pos)) {
         word    = tok;
         anchor  = idx > 0 ? mod->tokens[idx - 1] : NULL;
     }
@@ -670,6 +679,6 @@ Json *lsp_get_definition(LspModule *mod, LspPositionContext p) {
     Allocator *a = zfile_allocator(mod->file);
     Json *response = JsonMap(a, NULL);
     JsonSet(a, response, "uri", JsonStringFmt(a, "file://%s", tokfilename(zActiveState, source)));
-    JsonSet(a, response, "range", range_from_token(a, source));
+    JsonSet(a, response, "range", range_from_token(a, mod->file, source));
     return response;
 }
