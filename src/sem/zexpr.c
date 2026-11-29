@@ -494,10 +494,10 @@ static ZType *resolveFuncCall(ZThreadSem *ctx, ZNode *curr, ZType *inferred) {
 
     ZType *expectedFunc = NULL;
     if (callee->type == NODE_IDENTIFIER) {
-        ZSymbol *sym = resolve(ctx, callee->identNode.tok);
+        ZSymbol *sym = resolve(ctx, callee->tok);
         if (!sym || !sym->type) {
-            zlog(ctx->state, callee->identNode.tok,
-                  Z00A5, callee->identNode.tok->str);
+            zlog(ctx->state, callee->tok,
+                  Z00A5, callee->tok->str);
             return NULL;
         }
         callee->identNode.ref = sym->node;
@@ -530,8 +530,8 @@ static ZType *resolveFuncCall(ZThreadSem *ctx, ZNode *curr, ZType *inferred) {
                 curr->call.func = sym->node;
                 callee->resolved = expectedFunc;
             } else {
-                zlog(ctx->state, callee->identNode.tok,
-                      Z00A8, callee->identNode.tok->str);
+                zlog(ctx->state, callee->tok,
+                      Z00A8, callee->tok->str);
                 return NULL;
             }
         } else {
@@ -750,7 +750,7 @@ void checkFunctionUsedAsValue(ZThreadSem *ctx, ZNode *node) {
 }
 
 static ZType *resolveIdentByScope(ZThreadSem *ctx, ZScope *scope, ZNode *node) {
-    ZToken *tok = node->identNode.tok;
+    ZToken *tok = node->tok;
     ZSymbol *sym = resolveByScope(scope, tok);
     if (!sym) {
         zlog(ctx->state, tok, Z3014, tok->str);
@@ -1148,7 +1148,9 @@ static ZType *resolveAnonFunc(ZThreadSem *ctx, ZNode *curr, ZType *inferred) {
     ctx->current = ctx->current->parent;
 
     char loc[32];
-    snprintf(loc, sizeof(loc), "%u_%u", curr->tok->row, curr->tok->col);
+    ZFile *f = zfile_get(ctx->state->fileTable, curr->tok->file_id);
+    ZTokenPosition pos = zfile_getpos(f, curr->tok->offset);
+    snprintf(loc, sizeof(loc), "%u_%u", pos.row, pos.col);
 
     curr->funcDef.mangled = manglerA((const char *[]){
         tokfilename(ctx->state, curr->tok),
@@ -1311,7 +1313,7 @@ static ZType *_exprAsType(ZThreadSem *ctx, ZNode *curr) {
     switch (curr->type) {
     case NODE_IDENTIFIER: {
         ZType *type = makeTypeThread(ctx, Z_TYPE_PRIMITIVE);
-        type->primitive.token = curr->identNode.tok;
+        type->primitive.token = curr->tok;
         return type;
     }
     case NODE_UNARY: {
@@ -1382,7 +1384,7 @@ ZType *resolveType(ZThreadSem *ctx, ZNode *curr, ZType *inferred) {
     case NODE_IF:           result = resolveIf              (ctx, curr, inferred);      break;
     case NODE_UNWRAP:       result = resolveUnwrap          (ctx, curr, inferred);      break;
     case NODE_INTERPOLATION:result = resolveInterpolation   (ctx, curr, inferred);      break;
-    case NODE_LITERAL:      result = resolveLiteralType     (ctx, curr->literalTok, inferred);    break;
+    case NODE_LITERAL:      result = resolveLiteralType     (ctx, curr->tok, inferred);    break;
     case NODE_RANGE: {
         ZType *left     = resolveType(ctx, curr->binary.left, inferred);
         ZType *right    = resolveType(ctx, curr->binary.right, inferred);

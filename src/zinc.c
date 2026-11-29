@@ -13,7 +13,6 @@
 static ZState *state    = NULL;
 
 static void handler(int sig) {
-    (void)sig;
     void *array[20];
     size_t size;
 
@@ -22,7 +21,7 @@ static void handler(int sig) {
     backtrace_symbols_fd(array, size, STDERR_FILENO);
 
     if (state && state->cli.debug) printLogs(state);
-    _exit(1);
+    _exit(128 + sig);
 }
 
 int main(int argc, char **argv) {

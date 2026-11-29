@@ -193,7 +193,7 @@ Json *completions2Json(Allocator *, LspCompletionItem *);
 LspCompletionKind completion_kind_from_symbol(ZSymType);
 LspCompletionContext get_completion_context(LspModule *, LspPosition);
 LspCompletionItem *get_completions(LspContext *, LspModule *, LspCompletionContext);
-Json *range_from_token(Allocator *, ZToken *);
+Json *range_from_token(Allocator *, ZFile *, ZToken *);
 Json *lsp_get_definition(LspModule *, LspPositionContext);
 
 #endif //!LSP_H

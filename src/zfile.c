@@ -1,7 +1,10 @@
+#include "zinc/zfile.h"
 #include "zinc/zforward.h"
 #include "zinc/zinc.h"
+#include "zinc/ztok.h"
 #include "zmem.h"
 #include "zstr.h"
+#include <stdint.h>
 
 #define ANON_FILE 0x21092005
 
@@ -13,6 +16,8 @@ struct ZFile {
     const char      *filename;
     zstr            content;
     ZNode           *root;
+    vec(u32)        line_starts;
+
     vec(ZToken *)   tokens;
     // pthread_mutex_t lock;
     u32             id;
@@ -183,6 +188,23 @@ ZFile *zfile_get(ZFileTable *ft, u32 file_id) {
     ZFile *f = file_id < veclen(ft->files) ? ft->files[file_id] : NULL;
     UNLOCK(ft);
     return f;
+}
+
+void zfile_set_line_starts(ZFile *f, vec(u32) line_starts) {
+    f->line_starts = line_starts;
+}
+
+ZTokenPosition zfile_getpos(ZFile *f, u32 offset) {
+    if (!f || !veclen(f->line_starts)) return INVALID_TOKEN_POSITION;
+    vec(u32) l = f->line_starts;
+    u32 lo = 0, hi = veclen(l);
+
+    while (lo < hi) {
+        u32 mid = lo + ((hi - lo) >> 1);
+        if (l[mid] > offset) hi = mid; else lo = mid + 1;
+    }
+
+    return (ZTokenPosition){ lo, offset - l[lo - 1] + 1 };
 }
 
 // ZFile *zfile_get_from_tok(ZFileTable *ft, ZToken *t) {

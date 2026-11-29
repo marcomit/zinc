@@ -157,7 +157,7 @@ struct ZState {
     ZPool           *pool;
     ZCliOptions     cli;
     ZConsts         consts;
-    ZLog            **logs;
+    vec(ZLog)       logs;
     ZPhase          currentPhase;
     char            *currentPath;
     char            *homePath;
@@ -227,8 +227,8 @@ void _debug  (ZState *, ZToken *, const char *, int, const char *, ...);
 #define debug(state, tok, ...)   _debug  (state, tok, __FILE__, __LINE__, __VA_ARGS__)
 
 ZLog *_log(ZState *, ZToken *, ZDiagCode, const char *, int, ...);
-ZLog ***setLogSink(ZLog ***);
-void flushLogs(ZState *, ZLog **);
+ZLog **setLogSink(ZLog **);
+void flushLogs(ZState *, ZLog *);
 ZLog *emitHint  (ZLog *, const char *, ...);
 ZLog *emitNote  (ZLog *, ZToken *, const char *, ...);
 

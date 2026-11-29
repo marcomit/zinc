@@ -1,4 +1,5 @@
 #include "json.c/json.h"
+#include "zinc/zfile.h"
 #include "zlsp.h"
 #include "zinc/zinc.h"
 #include "zmem.h"
@@ -54,20 +55,21 @@ void publish_diagnostics(LspContext *ctx, const char *uri, int version) {
     ZState *state = ctx->state;
 
     const char *filename = strncmp(uri, "file://", 7) == 0 ? uri + 7 : uri;
+    ZFile *f = ft_get(ctx->state->fileTable, filename);
 
     for (usize i = 0; i < veclen(state->logs); i++) {
-        ZLog *log = state->logs[i];
-        if (log->level != Z_ERROR && log->level != Z_WARNING) continue;
-        if (!log->filename || strcmp(log->filename, filename) != 0) continue;
+        ZLog log = state->logs[i];
+        if (log.level != Z_ERROR && log.level != Z_WARNING) continue;
+        if (!log.filename || strcmp(log.filename, filename) != 0) continue;
 
         Json *d = JsonMap(a, NULL);
-        JsonSet(a, d, "range",      range_from_token(a, log->token));
-        JsonSet(a, d, "severity",   JsonNumber(a, 1 + (int)log->level));
+        JsonSet(a, d, "range",      range_from_token(a, f, log.token));
+        JsonSet(a, d, "severity",   JsonNumber(a, 1 + (int)log.level));
         JsonSet(a, d, "source",     JsonString(a, "zinc"));
-        JsonSet(a, d, "message",    JsonString(a, log->message ? log->message : ""));
+        JsonSet(a, d, "message",    JsonString(a, log.message ? log.message : ""));
 
         // Logs from the untyped error()/warning() path have no diagnostic code.
-        const char *code = get_diagnostics(log->code).code;
+        const char *code = get_diagnostics(log.code).code;
         if (code) JsonSet(a, d, "code", JsonString(a, (char *)code));
 
         JsonPush(a, diags, d);
@@ -127,7 +129,7 @@ LspResponse *lsp_hover(LspContext *ctx) {
 
     Json *hover     = JsonMap(a, NULL);
     JsonSet(a, hover, "contents", contents);
-    JsonSet(a, hover, "range", range_from_token(a, p_ctx.token));
+    JsonSet(a, hover, "range", range_from_token(a, mod->file, p_ctx.token));
 
     return lsp_reply(ctx, hover);
 err:

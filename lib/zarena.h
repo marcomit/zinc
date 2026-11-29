@@ -23,15 +23,16 @@ typedef struct ArenaScope {
 typedef struct arena_t {
     ArenaBucket *head;
     ArenaBucket *tail;
-
     ArenaScope **scopes;
+    float growing_factor;
 
+    // TODO: make it optional
     /* Containers allocate lazily from whichever thread first touches them, so an
      * arena can be hit by several threads at once (sem workers, codegen threads). */
     atomic_flag lock;
 } arena_t;
 
-arena_t     *createArena();
+arena_t     *createArena(float growing_factor);
 void        *arenaAlloc(arena_t *, usize);
 void        arenaFree(arena_t *);
 ArenaScope  arenaScope(arena_t *);

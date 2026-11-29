@@ -379,11 +379,11 @@ void printNode(ZNode *node, u8 depth) {
         break;
     case NODE_LITERAL:
         printf("Value: ");
-        printToken(node->literalTok);
+        printToken(node->tok);
         break;
 
     case NODE_IDENTIFIER:
-        printf("Name: %s", node->identNode.tok->str);
+        printf("Name: %s", node->tok->str);
         break;
 
     case NODE_BINARY:
@@ -926,10 +926,10 @@ static char *vformat(Allocator *a, const char *fmt, va_list args) {
     return out;
 }
 
-static _Thread_local ZLog ***logSink = NULL;
+static _Thread_local ZLog **logSink = NULL;
 
-ZLog ***setLogSink(ZLog ***sink) {
-    ZLog ***prev = logSink;
+ZLog **setLogSink(ZLog **sink) {
+    ZLog **prev = logSink;
     logSink = sink;
     return prev;
 }
@@ -942,24 +942,30 @@ ZLog *vmakelog( ZState *state,
                 int src_line,
                 const char *fmt,
                 va_list args) {
-    ZLog *log = zalloc(state->allocator, ZLog);
+    ZLog log = { 0 };// zalloc(state->allocator, ZLog);
 
-    log->filename = filename;
-    log->level = level;
-    log->token = tok;
-    log->src_file = src_file;
-    log->src_line = src_line;
+    log.filename    = filename;
+    log.level       = level;
+    log.token       = tok;
+    log.src_file    = src_file;
+    log.src_line    = src_line;
 
-    log->code = Z_DIAG_NONE;
-    log->hint = NULL;
-    log->notes = NULL;
+    log.code        = Z_DIAG_NONE;
+    log.hint        = NULL;
+    log.notes       = NULL;
 
-    log->message = vformat(state->allocator, fmt, args);
-    log->phase = state->currentPhase;
-    if (logSink) vecpush(*logSink, log);
-    else vecpush(state->logs, log);
+    log.message     = vformat(state->allocator, fmt, args);
+    log.phase       = state->currentPhase;
+    ZLog *res       = NULL;
+    if (logSink) {
+        vecpush(*logSink, log);
+        res = &veclast(*logSink);
+    } else {
+        vecpush(state->logs, log);
+        res = &veclast(state->logs);
+    }
 
-    return log;
+    return res;
 }
 
 static pthread_mutex_t logLock = PTHREAD_MUTEX_INITIALIZER;
@@ -1014,7 +1020,7 @@ ZLog *_log(ZState *state, ZToken *tok, ZDiagCode code,
     return log;
 }
 
-void flushLogs(ZState *state, ZLog **logs) {
+void flushLogs(ZState *state, ZLog *logs) {
     if (veclen(logs) == 0) return;
     pthread_mutex_lock(&logLock);
     for (usize i = 0; i < veclen(logs); i++)
@@ -1120,7 +1126,10 @@ static void printLineHighlight(ZState *state, ZToken *tok, const char *color) {
 
     char num[32];
 
-    snprintf(num, sizeof(num), "%u", tok->row);
+    ZFile *f = zfile_get(state->fileTable, tok->file_id);
+    ZTokenPosition pos = zfile_getpos(f, tok->offset);
+
+    snprintf(num, sizeof(num), "%u", pos.row);
     usize numlen = strlen(num);
 
     u8 padding = 0;
@@ -1154,7 +1163,7 @@ static void printLineHighlight(ZState *state, ZToken *tok, const char *color) {
     putchar('^');
     i++;
 
-    for (; i <= tok->col; i++) {
+    for (; i < pos.col + tok->len; i++) {
         putchar('~');
     }
 
@@ -1172,7 +1181,12 @@ static void printLog(ZState *state, ZLog *log) {
     }
     printf(":");
 
-    if (log->token) printf("%u:%u: ", log->token->row, tokcol(log->token));
+    ZToken *t = log->token;
+    if (t) {
+        ZFile *f = zfile_get(state->fileTable, t->file_id);
+        ZTokenPosition pos = zfile_getpos(f, t->offset);
+        printf("%u:%u: ", pos.row, pos.col);
+    }
 
     printf("\n  %s%s%s%s",
         COLOR_BOLD(state),
@@ -1209,14 +1223,14 @@ static void printLog(ZState *state, ZLog *log) {
 bool canAdvance(ZState *state) {
     bool advance = true;
     for (usize i = 0; i < veclen(state->logs) && advance; i++) {
-        advance = state->logs[i]->level != Z_ERROR;
+        advance = state->logs[i].level != Z_ERROR;
     }
     return advance;
 }
 
 void printLogs(ZState *state) {
     for (usize i = 0; i < veclen(state->logs); i++) {
-        printLog(state, state->logs[i]);
+        printLog(state, state->logs + i);
     }
 }
 

@@ -77,7 +77,7 @@ Allocator *getHeapAllocator() {
 }
 
 Allocator *getArenaAllocator() {
-    arena_t *arena = createArena();
+    arena_t *arena = createArena(1.1);
     if (!arena) return NULL;
 
     Allocator self = arena2Allocator(arena);

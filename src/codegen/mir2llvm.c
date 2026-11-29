@@ -626,7 +626,7 @@ static bool emitObjectFile(ZState *state, LLVMModuleRef mod,
             LLVMDisposeMessage(errmsg);
         }
     }
-    printPhase(state, "Optimizer:");
+    printPhase(state, "Optimizer:  ");
     return ok;
 }
 
@@ -715,7 +715,7 @@ static int linkExecutable(ZState *state, LLVMModuleRef mod, const char *output) 
     int ret = zinc_lld_link(state->cli.nostdlib, objfile, output,
             (const char**)state->cli.extraArgs, veclen(state->cli.extraArgs));
 
-    printPhase(state, "LLD Linker:");
+    printPhase(state, "LLD Linker: ");
 
     remove(objfile);
     free(objfile);
@@ -731,13 +731,13 @@ void zcompile(ZState *state, const char *output) {
 
     if (state->cli.verbose) timer_start(&state->phaseTime);
     ZMIRModuleRef *modules = zgenModules(state);
-    printPhase(state, "ZMIR IR:");
+    printPhase(state, "ZMIR IR:    ");
 
     if (!canAdvance(state)) return;
     if (state->cli.verbose) timer_start(&state->phaseTime);
     LLVMContextRef ctx = LLVMContextCreate();
     LLVMModuleRef mod  = mergeModules(state, ctx, modules, state->cli.output);
-    printPhase(state, "LLVM IR:");
+    printPhase(state, "LLVM IR:    ");
 
     if (!canAdvance(state)) goto end;
 
@@ -755,7 +755,7 @@ void zcompile(ZState *state, const char *output) {
         goto end;
     }
     LLVMDisposeMessage(errmsg);
-    printPhase(state, "Verify:");
+    printPhase(state, "Verify:     ");
 
     switch (state->cli.emit) {
     case Z_EMIT_IR:

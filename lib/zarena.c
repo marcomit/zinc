@@ -20,11 +20,12 @@ static ArenaBucket *createArenaBucket(usize size) {
     return self;
 }
 
-arena_t *createArena() {
+arena_t *createArena(float growing_factor) {
     arena_t *self = malloc(sizeof(arena_t));
     self->head = createArenaBucket(ARENA_MIN_BUCKET);
     self->tail = self->head;
     self->scopes = NULL;
+    self->growing_factor = growing_factor;
     atomic_flag_clear(&self->lock);
     return self;
 }
@@ -78,7 +79,7 @@ static void *_arenaAlloc(arena_t *arena, usize size) {
         return ptr;
     }
 
-    usize grown = arena->tail->size << 1;
+    usize grown = (usize)(arena->tail->size * arena->growing_factor);
     if (grown > ARENA_MAX_BUCKET) grown = ARENA_MAX_BUCKET;
     usize actual = size > grown ? size : grown;
 
