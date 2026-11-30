@@ -494,7 +494,7 @@ static ZNode *parseLogicalOr(ZParser *parser) {
     return node;
 }
 
-static ZNode *parseUpdateRhs(ZParser *parser, ZNode *lhs) {
+ZNode *parseUpdateRhs(ZParser *parser, ZNode *lhs) {
     ZToken *tok = peek(parser);
     guard(tok);
 
@@ -560,10 +560,7 @@ static ZNode *parseUpdateRhs(ZParser *parser, ZNode *lhs) {
     return NULL;
 }
 
-ZNode *parseUpdate(ZParser *parser) {
-    ZNode *lhs = parseLogicalOr(parser);
-    guard(lhs);
-
+ZNode *parseUpdateFrom(ZParser *parser, ZNode *lhs) {
     ZToken *colon = peek(parser);
     if (!colon || colon->type != TOK_LARROW || colon->newlineBefore) return NULL;
     consume(parser);
@@ -578,6 +575,12 @@ ZNode *parseUpdate(ZParser *parser) {
     assign->binary.right    = rhs;
     assign->tok             = lhs->tok;
     return setspanfrom(parser, assign, lhs);
+}
+
+ZNode *parseUpdate(ZParser *parser) {
+    ZNode *lhs = parseLogicalOr(parser);
+    guard(lhs);
+    return parseUpdateFrom(parser, lhs);
 }
 
 ZNode *parseBreak(ZParser *parser) {
