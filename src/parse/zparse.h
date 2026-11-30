@@ -226,6 +226,7 @@ ZVarDestructPattern *makeDestructIdent      (Allocator *, ZToken *);
 ZType               **parseTypeList         (ZParser *, ZTokenType, ZTokenType);
 ZNode               *parseOrGrammar         (ZParser *, ZParseFunc *, usize);
 ZNode               *parseUpdate            (ZParser *);
+ZNode               *parseUpdateFrom        (ZParser *, ZNode *);
 ZNode               *parseMultiExpr         (ZParser *);
 ZNode               *parseCapabilityBlock   (ZParser *);
 

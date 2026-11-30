@@ -1,3 +1,5 @@
+#include "zinc/znode.h"
+#include "zinc/ztok.h"
 #include "zparse.h"
 
 ZNode *parseCapabilityBlock(ZParser *parser) {
@@ -32,8 +34,7 @@ ZNode *parseCapabilityBlock(ZParser *parser) {
     return setspan(parser, capabilityBlock, start);
 }
 
-ZNode *parseCompoundOperator(ZParser *parser) {
-    ZNode *left = parseExpr(parser);
+ZNode *parseCompoundOperator(ZParser *parser, ZNode *left) {
     if (!left) return NULL;
 
     if (!checkMask(parser, TOK_SELF_OPERATOR)) return left;
@@ -49,6 +50,17 @@ ZNode *parseCompoundOperator(ZParser *parser) {
     node->binary.op     = op;
     node->tok           = op;
     return setspanfrom(parser, node, left);
+}
+
+static ZNode *parseExprStmt(ZParser *parser) {
+    ZNode *expr = parseExpr(parser);
+    guard(expr);
+    if (check(parser, TOK_LARROW))
+        return parseUpdateFrom(parser, expr);
+    else if (checkMask(parser, TOK_SELF_OPERATOR))
+        return parseCompoundOperator(parser, expr);
+    else
+        return expr;
 }
 
 ZNode *parseStmt(ZParser *parser) {
@@ -92,15 +104,14 @@ ZNode *parseStmt(ZParser *parser) {
             }
             return parseReturn          (parser);
         default: {
-            ZParseFunc funcs[] = {
-                parseVarInferred,
-                parseVarDefTyped,
-                parseBlock,
-                parseUpdate,
-                parseCompoundOperator,
-                parseExpr
-            };
-            res = parseOrGrammar(parser, funcs, arrlen(funcs));
+            ZParserSnapshot s = store(parser);
+            ZVarDestructPattern *p = tryParse(parser, parseMultiDestructVar(parser));
+            bool typed = p && check(parser, TOK_COLON);
+            bool inferred = p && (check(parser, TOK_ASSIGN) || check(parser, TOK_DOUBLE_COLON));
+            undo(parser, s);
+            if (typed)          res = parseVarDefTyped(parser);
+            else if (inferred)  res = parseVarInferred(parser);
+            else                res = parseExprStmt(parser);
             break;
         }
         }
