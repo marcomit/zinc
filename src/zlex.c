@@ -11,6 +11,7 @@ typedef struct {
     Allocator   *allocator;
     ZState      *state;
     ZFile       *file;
+    ZMap(zsv, zstr) ident_map;
 
     /* Pointer to the current text */
     char *current;
@@ -560,6 +561,19 @@ static ZToken *scanNumber(ZLexer *l) {
     );
 }
 
+/* The local lexer table is dropped for now.
+ * It takes +1% of extra memory with the version without the global table
+ * */
+zstr get_ident_cached(ZLexer *l, const char *ptr, usize len) {
+    zsv sv  = zsv_new(ptr, len);
+    u64 h   = zs_hash(sv);
+    // zstr *c = mapget(l->ident_map, sv);
+    // if (c) return *c;
+    zstr s  = put_ident(l->state, sv, h);
+    // mapput(l->ident_map, sv, s);
+    return s;
+}
+
 static ZToken *scanLiteral(ZLexer *l) {
     if (!isalpha(*l->current) && *l->current != '_') return NULL;
 
@@ -571,7 +585,7 @@ static ZToken *scanLiteral(ZLexer *l) {
 
     if (type == TOK_IDENT) {
         return makeident(
-            l->allocator, zstrndup(l->allocator, start, len),
+            l->allocator, get_ident_cached(l, start, len),
             zfile_id(l->file), start - zfile_content(l->file)
         );
     }
@@ -649,6 +663,7 @@ ZLexer *makelexer(Allocator *allocator, ZState *state, ZFile *file) {
     self->depth         = 0;
 
     vecreservewith(self->tokens, len >> 2, allocator);
+    mapinitzsv(self->ident_map, allocator);
 
     return self;
 }

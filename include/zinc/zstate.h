@@ -1,6 +1,8 @@
 #ifndef ZSTATE_H
 #define ZSTATE_H
 
+#define Z_IDENT_SHARDS (1 << 6)
+
 #include "zforward.h"
 #include <pthread.h>
 #include <time.h>
@@ -150,6 +152,11 @@ typedef struct {
 } ZDiagnostic;
 
 typedef ZMap(zsv, ZTokenType) ZKeywordMap;
+typedef struct {
+    ZMap(zsv, zstr) keys;
+    pthread_mutex_t mutex;
+} ZTokenMap;
+
 struct ZState {
     Allocator       *allocator;
     ZFileTable      *fileTable;
@@ -162,7 +169,7 @@ struct ZState {
     char            *currentPath;
     char            *homePath;
     ZKeywordMap     keywords;
-
+    vec(ZTokenMap)  tokens;
     bool            canAdvance;
 
 #if Z_COMPILER
@@ -204,6 +211,7 @@ ZState *makestate();
 void freestate(ZState *);
 bool canAdvance(ZState *);
 void initPrimitiveTypes(ZState *);
+zstr put_ident(ZState *, zsv, u64);
 
 char *readfile(Allocator *, char *);
 char *zstrdup(Allocator *, char *);
