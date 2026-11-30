@@ -159,7 +159,8 @@ void commitErrors(ZParser *parser) {
 void rollbackErrors(ZParser *parser) {
     if (parser->depth > 0) {
         usize checkpoint = vecpop(parser->errstack);
-        while (veclen(parser->logs) > checkpoint) vecpop(parser->logs);
+        while (veclen(parser->logs) > checkpoint)
+            vecpop(parser->logs);
         parser->depth--;
     }
 }
