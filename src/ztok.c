@@ -1,4 +1,5 @@
 #include "zinc/zinc.h"
+#include "zinc/zstate.h"
 
 char *stoken(ZToken *token) {
     if (!token) return "(null)";
@@ -108,4 +109,18 @@ zsv toksv(ZState *state, ZToken *t) {
     const char *src = toksource(state, t);
     if (!src) return zsv_new(NULL, 0);
     return zsv_new(src + t->offset, t->len);
+}
+
+zstr put_ident(ZState *state, zsv s, u64 h) {
+    ZTokenMap *map = state->tokens + (h >> (Z_IDENT_SHARDS - 6));
+    pthread_mutex_lock(&map->mutex);
+
+    zstr *c = mapget(map->keys, s);
+    zstr res = NULL;
+    if (!c) {
+        res = zs_newn(s.ptr, s.len);
+        mapput(map->keys, zsv_new(res, s.len), res);
+    } else res = *c;
+    pthread_mutex_unlock(&map->mutex);
+    return res;
 }

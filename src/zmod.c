@@ -4,6 +4,7 @@
 #include "base.h"
 #include "zcolors.h"
 #include "zinc/zinc.h"
+#include "zinc/zstate.h"
 #include "zmem.h"
 #include "zvec.h"
 
@@ -866,6 +867,19 @@ static void init_keywords(ZState *state) {
     }
 }
 
+static void init_shards(ZState *state) {
+    state->tokens = NULL;
+    vecreserve(state->tokens, Z_IDENT_SHARDS);
+    for (usize i = 0; i < Z_IDENT_SHARDS; i++) {
+        vecpush(state->tokens, ((ZTokenMap){
+            .keys   = NULL,
+        }));
+        ZTokenMap *map = state->tokens + i;
+        mapinitzsv(map->keys, state->allocator);
+        pthread_mutex_init(&map->mutex, NULL);
+    }
+}
+
 /* Everything a compilation allocates lives in its own arena (plus one arena per
  * module, see ZModuleAllocator), so freestate releases it all at once. */
 ZState *zActiveState = NULL;
@@ -883,7 +897,10 @@ ZState *makestate() {
     self->canAdvance            = true;
     self->allocator             = allocator;
     self->fileTable             = ft_create();
+    self->tokens                = NULL;
+
     init_keywords(self);
+    init_shards(self);
 
 #if Z_COMPILER
     self->cli.emit              = Z_EMIT_EXE;
