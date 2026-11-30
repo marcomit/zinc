@@ -561,13 +561,16 @@ static ZToken *scanNumber(ZLexer *l) {
     );
 }
 
+/* The local lexer table is dropped for now.
+ * It takes +1% of extra memory with the version without the global table
+ * */
 zstr get_ident_cached(ZLexer *l, const char *ptr, usize len) {
     zsv sv  = zsv_new(ptr, len);
     u64 h   = zs_hash(sv);
-    zstr *c = mapget(l->ident_map, sv);
-    if (c) return *c;
+    // zstr *c = mapget(l->ident_map, sv);
+    // if (c) return *c;
     zstr s  = put_ident(l->state, sv, h);
-    mapput(l->ident_map, sv, s);
+    // mapput(l->ident_map, sv, s);
     return s;
 }
 
