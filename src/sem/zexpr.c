@@ -1734,7 +1734,7 @@ static ZType *resolveMemberAccess(ZThreadSem *ctx, ZNode *curr, ZType *inferred)
     ZToken *field   = curr->memberAccess.field;
 
     if (curr->memberAccess.object->type == NODE_IDENTIFIER &&
-        strcmp(curr->memberAccess.object->tok->str, ".") == 0) {
+        curr->memberAccess.object->tok->type == TOK_DOT) {
         if (!inferred) {
             zlog(ctx->state, curr->tok, Z3031);
             return NULL;

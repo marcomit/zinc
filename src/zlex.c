@@ -429,6 +429,7 @@ static bool match(ZLexer *l, char c) {
 }
 static inline ZTokenType _scanSymbol(ZLexer *l) {
     char c = *l->current;
+    ZLexer prev = *l;
     next(l);
     switch (c) {
     case '^':   return TOK_CAP;
@@ -443,13 +444,7 @@ static inline ZTokenType _scanSymbol(ZLexer *l) {
     case ';':   return TOK_SEMICOLON;
     case '?':   return TOK_OPT;
     case '@':   return TOK_AT;
-    case '#':
-        if (strncmp(l->current, "import", 6) == 0) {
-            l->col += 6;
-            l->current += 6;
-            return TOK_IMPORT;
-        }
-        return TOK_HASHTAG;
+    case ',':   return TOK_COMMA;
     case '-':
         if (match(l, '>')) return TOK_ARROW;
         if (match(l, '=')) return TOK_SELF_MINUS;
@@ -497,8 +492,14 @@ static inline ZTokenType _scanSymbol(ZLexer *l) {
         if (match(l, ':')) return TOK_DOUBLE_COLON;
         if (match(l, '=')) return TOK_ASSIGN;
         return TOK_COLON;
+    case '#':
+        if (strncmp(l->current, "import", 6) == 0) {
+            skip(l, 6);
+            return TOK_IMPORT;
+        }
+        return TOK_HASHTAG;
     default:
-        l->current--;
+        *l = prev;
         return TOK_COUNT;
     }
 }

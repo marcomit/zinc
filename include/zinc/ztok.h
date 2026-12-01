@@ -6,6 +6,7 @@
 #include "zforward.h"
 #include "zconfig.h"
 #include "zstr.h"
+#include <assert.h>
 
 typedef enum {
 
@@ -25,6 +26,7 @@ typedef enum {
 #undef DEF
     TOK_COUNT
 } ZTokenType;
+_Static_assert(TOK_COUNT < 256, "the token type is represented as an 8-bit integer, please upgrade it to u32.");
 
 typedef struct ZToken ZToken;
 
