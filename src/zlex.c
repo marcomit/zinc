@@ -420,34 +420,106 @@ static ZToken *scanRune(ZLexer *l) {
     return makeRune(l, cp, start, src);
 }
 
+static bool match(ZLexer *l, char c) {
+    if (*l->current == c) {
+        next(l);
+        return true;
+    }
+    return false;
+}
+static inline ZTokenType _scanSymbol(ZLexer *l) {
+    char c = *l->current;
+    ZLexer prev = *l;
+    next(l);
+    switch (c) {
+    case '^':   return TOK_CAP;
+    case '%':   return TOK_MOD;
+    case '\'':  return TOK_QUOTE;
+    case '(':   return TOK_LPAREN;
+    case ')':   return TOK_RPAREN;
+    case '[':   return TOK_LSBRACKET;
+    case ']':   return TOK_RSBRACKET;
+    case '{':   return TOK_LBRACKET;
+    case '}':   return TOK_RBRACKET;
+    case ';':   return TOK_SEMICOLON;
+    case '?':   return TOK_OPT;
+    case '@':   return TOK_AT;
+    case ',':   return TOK_COMMA;
+    case '-':
+        if (match(l, '>')) return TOK_ARROW;
+        if (match(l, '=')) return TOK_SELF_MINUS;
+        return TOK_MINUS;
+    case '+':
+        if (match(l, '=')) return TOK_SELF_PLUS;
+        return TOK_PLUS;
+    case '*':
+        if (match(l, '=')) return TOK_SELF_MUL;
+        return TOK_STAR;
+    case '/':
+        if (match(l, '=')) return TOK_SELF_DIV;
+        return TOK_DIV;
+    case '|':
+        if (match(l, '=')) return TOK_SELF_BITOR;
+        return TOK_BITOR;
+    case '&':
+        if (match(l, '=')) return TOK_SELF_BITAND;
+        return TOK_REF;
+    case '~':
+        if (match(l, '=')) return TOK_SELF_BITXOR;
+        return TOK_BITNOT;
+    case '>':
+        if (match(l, '=')) return TOK_GTE;
+        if (match(l, '>')) return match(l, '=') ? TOK_SELF_BITR : TOK_BITR;
+        return TOK_GT;
+    case '!':
+        if (match(l, '=')) return TOK_NOTEQ;
+        return TOK_ESCL;
+    case '.':
+        if (match(l, '.')) return TOK_DOUBLE_DOT;
+        return TOK_DOT;
+    case '<':
+        if (match(l, '=')) return TOK_LTE;
+        if (match(l, '-')) return TOK_LARROW;
+        if (match(l, '<')) {
+            if (match(l, '=')) return TOK_SELF_BITL;
+            return TOK_BITL;
+        }
+        return TOK_LT;
+    case '=':
+        if (match(l, '=')) return TOK_EQEQ;
+        return TOK_EQ;
+    case ':':
+        if (match(l, ':')) return TOK_DOUBLE_COLON;
+        if (match(l, '=')) return TOK_ASSIGN;
+        return TOK_COLON;
+    case '#':
+        if (strncmp(l->current, "import", 6) == 0) {
+            skip(l, 6);
+            return TOK_IMPORT;
+        }
+        return TOK_HASHTAG;
+    default:
+        *l = prev;
+        return TOK_COUNT;
+    }
+}
+
 /*TODO: Replace the else-if chain with the trie. */
 static ZToken *scanSymbol(ZLexer *l) {
     Allocator *a = l->allocator;
     ZToken *sym = NULL;
+    const char *curr = l->current;
     u32 offset = (u32)(l->current - zfile_content(l->file));
     u32 file_id = zfile_id(l->file);
-    if (false) { /* Empty if statement only for macro definition. */ }
-    #define DEF(id, s, _) else if(!strncmp(s, l->current, strlen(s))) {         \
-        ZToken *tok = maketoken(a, id, file_id, offset, (u32)strlen(s));        \
-        skip(l, strlen(s));                                                     \
-        tok->str = s;                                                           \
-        sym = tok;                                                              \
-    }
 
-    #define TOK_SYMBOLS
-    #define TOK_FLOWS
-    #define TOK_TYPES
+    ZTokenType type = _scanSymbol(l);
 
-    #include "ztok.def"
-
-    #undef TOK_TYPES
-    #undef TOK_FLOWS
-    #undef TOK_SYMBOLS
-    #undef DEF
-
-    if (!sym) {
+    if (type == TOK_COUNT) {
         zlog(l->state, lastToken(l), Z1004);
         return NULL;
+    } else {
+        usize len = l->current - curr;
+        sym = maketoken(a, type, file_id, offset, (u32)len);
     }
 
     if      (sym->type == TOK_LBRACKET) l->depth++;
