@@ -382,10 +382,14 @@ static void initContext(ZSemantic *semantic, ZScope *globalScope) {
 }
 
 static void pool_worker(ZTaskCtx *task_ctx) {
-    ZThreadSem *ctx = (ZThreadSem *)task_ctx->ctx;
-    ctx->allocator = task_ctx->allocator;
+    ZScopeTable *table = task_ctx->ctx;
+    ZThreadSem *ctx = (ZThreadSem *)table->ctx;
+    ctx->allocator  = task_ctx->allocator;
+
+    ZFile *prevFile = set_current_file(table->file);
     useAllocator(task_ctx->allocator);
     analyze(ctx, ctx->root);
+    set_current_file(prevFile);
 }
 
 ZSemantic *zanalyze(ZState *state) {
@@ -401,7 +405,7 @@ ZSemantic *zanalyze(ZState *state) {
 
     usize len                   = veclen(ctx->scopes);
     for (usize i = 0; i < len; i++) {
-        pool_submit(state->pool, pool_worker, ctx->scopes[i]->ctx);
+        pool_submit(state->pool, pool_worker, ctx->scopes[i]);
     }
 
     pool_wait(state->pool);

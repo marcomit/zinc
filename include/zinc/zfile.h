@@ -7,7 +7,6 @@
 #include <stdint.h>
 
 #define ANON_FILE_ID    UINT32_MAX
-// #define ANON_FILE_NAME  ((const char *)0x21092005)
 #define INVALID_TOKEN_POSITION ((ZTokenPosition){ 0, 0 })
 
 typedef struct ZFileTable ZFileTable;
@@ -23,6 +22,10 @@ vec(ZToken *) zfile_tokens(ZFile *);
 void zfile_set_tokens(ZFile *, vec(ZToken *));
 void zfile_set_line_starts(ZFile *, vec(u32));
 Allocator *zfile_allocator(ZFile *);
+void zfile_add_log(ZFile *, ZLog);
+vec(ZLog) zfile_logs(ZFile *);
+void zfile_truncate_logs(ZFile *, usize);
+ZFile *set_current_file(ZFile *);
 
 zstr zfile_str(ZFile *, u32 offset, u32 len);
 zstr zfile_tok(ZFile *, ZToken *);
