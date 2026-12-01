@@ -23,7 +23,7 @@ typedef enum {
 #undef TOK_SYMBOLS
 
 #undef DEF
-
+    TOK_COUNT
 } ZTokenType;
 
 typedef struct ZToken ZToken;

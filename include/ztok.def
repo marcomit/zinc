@@ -136,8 +136,6 @@ DEF(TOK_GT,             ">",            TOK_SYMBOLS_MASK | TOK_BOOL_MASK | TOK_O
 DEF(TOK_LT,             "<",            TOK_SYMBOLS_MASK | TOK_BOOL_MASK | TOK_OVERLOADABLE)
 DEF(TOK_SEMICOLON,      ";",            TOK_SYMBOLS_MASK | TOK_EXPANDABLE)
 DEF(TOK_COLON,          ":",            TOK_SYMBOLS_MASK | TOK_EXPANDABLE)
-DEF(TOK_MACRO_EXPR,     "$",            TOK_SYMBOLS_MASK)
-DEF(TOK_MACRO_IDENT,    "@",            TOK_SYMBOLS_MASK)
 DEF(TOK_IMPORT,         "#import",      TOK_SYMBOLS_MASK)
 DEF(TOK_HASHTAG,        "#",            TOK_SYMBOLS_MASK)
 DEF(TOK_QUOTE,          "'",            TOK_SYMBOLS_MASK)
