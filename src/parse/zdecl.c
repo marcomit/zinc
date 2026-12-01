@@ -459,7 +459,7 @@ static ZNode *parseDecl(ZParser *parser, ZAnnotation **a, bool p) {
     if (checkAhead(parser, TOK_COLON, 1)    ||
         checkAhead(parser, TOK_ASSIGN, 1)   ||
         checkAhead(parser, TOK_COMMA, 1)) {
-        res = parseVarDef(parser);
+        res = parseVar(parser);
         goto end;
     }
 
