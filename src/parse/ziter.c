@@ -1,3 +1,4 @@
+#include "zinc/zfile.h"
 #include "zinc/ztok.h"
 #include "zparse.h"
 
@@ -144,7 +145,7 @@ bool match(ZParser *parser, ZTokenType type) {
 }
 
 void pushErrorCheckpoint(ZParser *parser) {
-    usize errlen = veclen(parser->logs);
+    usize errlen = veclen(zfile_logs(parser->file));
     vecpush(parser->errstack, errlen);
     parser->depth++;
 }
@@ -159,8 +160,7 @@ void commitErrors(ZParser *parser) {
 void rollbackErrors(ZParser *parser) {
     if (parser->depth > 0) {
         usize checkpoint = vecpop(parser->errstack);
-        while (veclen(parser->logs) > checkpoint)
-            vecpop(parser->logs);
+        zfile_truncate_logs(parser->file, checkpoint);
         parser->depth--;
     }
 }

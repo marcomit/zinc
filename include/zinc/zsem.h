@@ -88,13 +88,13 @@ typedef struct ZSemantic {
 } ZSemantic;
 
 struct ZThreadSem {
-    ZSemantic   *semantic;
     ZState      *state;
+    ZSemantic   *semantic;
+    Allocator   *allocator;
     ZScope      *current;
     ZScope      *global;
     ZScope      *local;
     ZNode       *root;
-    Allocator   *allocator;
     ZType       *currentFuncRet;
     ZNode       *currentFunc;
 

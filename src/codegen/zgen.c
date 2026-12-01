@@ -4865,7 +4865,10 @@ static void compileModule(ZTaskCtx *task_ctx) {
     ctx->scope          = makescope(ctx, Z_SCOPE_GLOB, NULL);
     useAllocator(ctx->allocator);
     initNativeTypes(ctx);
+
+    ZFile *prevFile = set_current_file(ctx->module);
     compile(ctx, zfile_root(ctx->module));
+    set_current_file(prevFile);
 }
 
 ZMIRModuleRef *zgenModules(ZState *state) {

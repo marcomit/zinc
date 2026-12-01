@@ -75,8 +75,6 @@ typedef struct ZParser {
 
     /* Used to track temporary errors and find a valid path. */
     usize           *errstack;
-    vec(ZLog)       logs;
-
     ZMacroParser    macroParser;
 
     u8              depth;

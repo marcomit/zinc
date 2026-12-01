@@ -6,8 +6,6 @@
 #include "zstr.h"
 #include <stdint.h>
 
-#define ANON_FILE 0x21092005
-
 #define LOCK(ft) pthread_mutex_lock(&(ft)->mutex)
 #define UNLOCK(ft) pthread_mutex_unlock(&(ft)->mutex)
 
@@ -19,7 +17,7 @@ struct ZFile {
     vec(u32)        line_starts;
 
     vec(ZToken *)   tokens;
-    // pthread_mutex_t lock;
+    vec(ZLog)       logs;
     u32             id;
 };
 
@@ -36,6 +34,7 @@ ZFile *zfile_create(Allocator *a, const char *filename, zstr content) {
         .allocator  = a,
         .filename   = filename,
         .content    = content,
+        .logs       = NULL
     };
     // pthread_mutex_init(&f->lock, NULL);
     return f;
@@ -58,6 +57,19 @@ ZNode *zfile_root(ZFile *file) {
 
 Allocator *zfile_allocator(ZFile *file) {
     return file ? file->allocator : NULL;
+}
+
+void zfile_add_log(ZFile *file, ZLog log) {
+    vecpushwith(file->logs, log, file->allocator);
+}
+
+vec(ZLog) zfile_logs(ZFile *file) {
+    return file->logs;
+}
+
+void zfile_truncate_logs(ZFile *file, usize len) {
+    if (len >= veclen(file->logs)) return;
+    vecsetlen(file->logs, len);
 }
 
 void zfile_set_root(ZFile *file, ZNode *root) {

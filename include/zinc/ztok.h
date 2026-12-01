@@ -44,6 +44,63 @@ typedef struct ZTokenStream {
     struct ZTokenStream *prev;
 } ZTokenStream;
 
+typedef enum {
+    Z_ERROR,
+    Z_WARNING,
+    Z_INFO,
+    Z_DEBUG
+} ZLogLevel;
+
+typedef enum {
+    Z_PHASE_LEXICAL,
+    Z_PHASE_SYNTAX,
+    Z_PHASE_SEMANTIC,
+    Z_PHASE_GENERATE
+} ZPhase;
+
+/* Stable diagnostic codes, generated from the catalog in zdiag.def.
+ * Z_DIAG_NONE (0) marks a log created without a catalog entry. */
+typedef enum {
+    Z_DIAG_NONE = 0,
+
+    #define DIAG(code, level, msg, hint) code,
+    #include "zdiag.def"
+    #undef DIAG
+
+    Z_DIAG_COUNT
+} ZDiagCode;
+
+/* A secondary, located annotation attached to a diagnostic: the "cause"
+ * chain ("previously defined here", "required by this bound", ...). Each note
+ * carries its own optional span so it can point at a different token. */
+typedef struct {
+    char            *message;
+    ZToken          *token;
+} ZLogNote;
+
+typedef struct {
+    char            *filename;
+    char            *message;
+    ZToken          *token;
+    ZLogLevel       level;
+    ZPhase          phase;
+
+    /* Catalog code (Z_DIAG_NONE when emitted via the raw error()/warning()
+     * path). Drives `--explain` and stable, message-agnostic tests. */
+    ZDiagCode       code;
+
+    /* Single actionable suggestion. May be a static catalog default or a
+     * formatted string produced by emitHint(). NULL when absent. */
+    char            *hint;
+
+    /* Cause chain, appended by emitNote(). vec (NULL == empty). */
+    ZLogNote        **notes;
+
+    const char      *src_file;
+    int             src_line;
+} ZLog;
+
+
 ZToken **ztokenize(Allocator *, ZState *, ZFile *);
 ZToken **ztokenizeSource(Allocator *, ZState *, char *);
 ZToken *maketoken(Allocator *, ZTokenType, u32 file_id, u32 offset, u32 len);

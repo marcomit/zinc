@@ -3,6 +3,7 @@
 
 #include "base.h"
 #include "zcolors.h"
+#include "zinc/zfile.h"
 #include "zinc/zinc.h"
 #include "zinc/zstate.h"
 #include "zmem.h"
@@ -944,11 +945,11 @@ static char *vformat(Allocator *a, const char *fmt, va_list args) {
     return out;
 }
 
-static _Thread_local ZLog **logSink = NULL;
+static _Thread_local ZFile *currentFile = NULL;
 
-ZLog **setLogSink(ZLog **sink) {
-    ZLog **prev = logSink;
-    logSink = sink;
+ZFile *set_current_file(ZFile *f) {
+    ZFile *prev = currentFile;
+    currentFile = f;
     return prev;
 }
 
@@ -974,34 +975,22 @@ ZLog *vmakelog( ZState *state,
 
     log.message     = vformat(state->allocator, fmt, args);
     log.phase       = state->currentPhase;
-    ZLog *res       = NULL;
-    if (logSink) {
-        vecpush(*logSink, log);
-        res = &veclast(*logSink);
+
+    vec(ZLog) logs  = NULL;
+    if (currentFile) {
+        zfile_add_log(currentFile, log);
+        logs = zfile_logs(currentFile);
     } else {
         vecpush(state->logs, log);
-        res = &veclast(state->logs);
+        logs = state->logs;
     }
 
-    return res;
-}
-
-static pthread_mutex_t logLock = PTHREAD_MUTEX_INITIALIZER;
-
-static bool logAcquire(void) {
-    if (logSink) return false;
-    pthread_mutex_lock(&logLock);
-    return true;
-}
-
-static void logRelease(bool locked) {
-    if (locked) pthread_mutex_unlock(&logLock);
+    return &veclast(logs);
 }
 
 #define LOG_FUNC(name, level)                                                   \
 void name(ZState *state, ZToken *tok, const char *src_file,                     \
             int src_line, const char *fmt, ...) {                               \
-    bool locked = logAcquire();                                                 \
     va_list args;                                                               \
     va_start(args, fmt);                                                        \
                                                                                 \
@@ -1014,7 +1003,6 @@ void name(ZState *state, ZToken *tok, const char *src_file,                     
         args);                                                                  \
                                                                                 \
     va_end(args);                                                               \
-    logRelease(locked);                                                         \
 }
 
 LOG_FUNC(_error,    Z_ERROR)
@@ -1031,8 +1019,6 @@ static const ZDiagnostic ZDiagnostics[] = {
 
 ZLog *_log(ZState *state, ZToken *tok, ZDiagCode code,
                  const char *src_file, int src_line, ...) {
-    bool locked = logAcquire();
-
     va_list args;
     va_start(args, src_line);
     ZLog *log = vmakelog(state, ZDiagnostics[code].level,
@@ -1044,35 +1030,20 @@ ZLog *_log(ZState *state, ZToken *tok, ZDiagCode code,
     log->code = code;
     log->hint = (char *)ZDiagnostics[code].hint;
 
-    logRelease(locked);
     return log;
-}
-
-void flushLogs(ZState *state, ZLog *logs) {
-    if (veclen(logs) == 0) return;
-    pthread_mutex_lock(&logLock);
-    for (usize i = 0; i < veclen(logs); i++)
-        vecpushwith(state->logs, logs[i], state->allocator);
-    pthread_mutex_unlock(&logLock);
 }
 
 ZLog *emitHint(ZLog *log, const char *fmt, ...) {
     if (!log) return log;
-    bool locked = logAcquire();
-
     va_list args;
     va_start(args, fmt);
     log->hint = vformat(heapAllocator, fmt, args);
     va_end(args);
-
-    logRelease(locked);
     return log;
 }
 
 ZLog *emitNote(ZLog *log, ZToken *tok, const char *fmt, ...) {
     if (!log) return log;
-    bool locked = logAcquire();
-
     va_list args;
     va_start(args, fmt);
     char *message = vformat(heapAllocator, fmt, args);
@@ -1082,8 +1053,6 @@ ZLog *emitNote(ZLog *log, ZToken *tok, const char *fmt, ...) {
     note->token = tok;
     note->message = message;
     vecpush(log->notes, note);
-
-    logRelease(locked);
     return log;
 }
 
@@ -1246,18 +1215,28 @@ static void printLog(ZState *state, ZLog *log) {
             log->hint);
 }
 
+static bool hasErrors(vec(ZLog) logs) {
+    for (usize i = 0; i < veclen(logs); i++)
+        if (logs[i].level == Z_ERROR) return true;
+    return false;
+}
+
 bool canAdvance(ZState *state) {
-    bool advance = true;
-    for (usize i = 0; i < veclen(state->logs) && advance; i++) {
-        advance = state->logs[i].level != Z_ERROR;
-    }
-    return advance;
+    vec(ZFile *) files = ft_files(state->fileTable);
+    for (usize i = 0; i < veclen(files); i++)
+        if (hasErrors(zfile_logs(files[i]))) return false;
+    return !hasErrors(state->logs);
 }
 
 void printLogs(ZState *state) {
-    for (usize i = 0; i < veclen(state->logs); i++) {
-        printLog(state, state->logs + i);
+    vec(ZFile *) files = ft_files(state->fileTable);
+    for (usize f = 0; f < veclen(files); f++) {
+        vec(ZLog) logs = zfile_logs(files[f]);
+        for (usize i = 0; i < veclen(logs); i++)
+            printLog(state, logs + i);
     }
+    for (usize i = 0; i < veclen(state->logs); i++)
+        printLog(state, state->logs + i);
 }
 
 /*

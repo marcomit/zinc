@@ -426,6 +426,7 @@ static ZNode *makeWhileNode(ZParser *parser, ZToken *start, ZNode *cond, ZNode *
     ZNode *w            = makenode(parser->allocator, NODE_WHILE);
     w->whileStmt.cond   = cond;
     w->whileStmt.branch = body;
+    w->tok              = start;
     return w;
 }
 
