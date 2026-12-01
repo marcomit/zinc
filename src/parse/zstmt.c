@@ -1,6 +1,53 @@
 #include "zinc/znode.h"
+#include "zinc/zstate.h"
 #include "zinc/ztok.h"
 #include "zparse.h"
+
+static ZNode *parseVarFrom(ZParser *parser, ZVarDestructPattern *p) {
+    ZType *type = NULL;
+    ZNode *expr = NULL;
+    bool constant = false, uninit = false;
+    if (check(parser, TOK_ASSIGN) || check(parser, TOK_DOUBLE_COLON)) {
+        if (check(parser, TOK_DOUBLE_COLON)) constant = true;
+        consume(parser);
+
+        if (check(parser, TOK_OPT)) {
+            uninit = true;
+            if (!constant) zlog(parser->state, peek(parser), Z202B);
+            consume(parser);
+        } else {
+            expr = parseExpr(parser);
+            if (!expr && !constant) zlog(parser->state, peek(parser), Z202B);
+        }
+
+
+    } else if (match(parser, TOK_COLON)) {
+        type = parseType(parser);
+        guard(type);
+        if (match(parser, TOK_EQ)) expr = parseMultiExpr(parser);
+    } else {
+        return NULL;
+    }
+    ZNode *v = makenodevar(parser->allocator, p, type, expr);
+    v->varDecl.constant = constant;
+    v->varDecl.uninit   = uninit;
+    return setspan(parser, v, p->tok);
+}
+
+
+static ZNode *parseCapabilityHeader(ZParser *parser) {
+    ZParserSnapshot snapshot = store(parser);
+
+    ZVarDestructPattern *p = tryParse(parser, parseMultiDestructVar(parser, false));
+    if (p && (check(parser, TOK_COLON)      ||
+            check(parser, TOK_ASSIGN)       ||
+            check(parser, TOK_DOUBLE_COLON))) {
+        return parseVarFrom(parser, p);
+    } else {
+        undo(parser, snapshot);
+        return parseExpr(parser);
+    }
+}
 
 ZNode *parseCapabilityBlock(ZParser *parser) {
     ZToken *start = peek(parser);
@@ -9,9 +56,7 @@ ZNode *parseCapabilityBlock(ZParser *parser) {
     ZNode **capabilities    = NULL;
     ZNode *capability       = NULL;
     do {
-        capability = parseOrGrammar(parser, (ZParseFunc[]){
-            parseVarDef, parseExpr
-        }, 2);
+        capability = parseCapabilityHeader(parser);
         if (!capability) {
             zlog(parser->state, peek(parser), Z2013);
             return NULL;
@@ -105,13 +150,15 @@ ZNode *parseStmt(ZParser *parser) {
             return parseReturn          (parser);
         default: {
             ZParserSnapshot s = store(parser);
-            ZVarDestructPattern *p = tryParse(parser, parseMultiDestructVar(parser));
-            bool typed = p && check(parser, TOK_COLON);
-            bool inferred = p && (check(parser, TOK_ASSIGN) || check(parser, TOK_DOUBLE_COLON));
-            undo(parser, s);
-            if (typed)          res = parseVarDefTyped(parser);
-            else if (inferred)  res = parseVarInferred(parser);
-            else                res = parseExprStmt(parser);
+            ZVarDestructPattern *p = tryParse(parser, parseMultiDestructVar(parser, false));
+            if (p && (check(parser, TOK_ASSIGN) ||
+                check(parser, TOK_DOUBLE_COLON) ||
+                check(parser, TOK_COLON))) {
+                res = parseVarFrom(parser, p);
+            } else {
+                undo(parser, s);
+                res = parseExprStmt(parser);
+            }
             break;
         }
         }
@@ -121,66 +168,9 @@ ZNode *parseStmt(ZParser *parser) {
     return res;
 }
 
-ZNode *parseVarInferred(ZParser *parser) {
-    ZToken *start = peek(parser);
-    ZVarDestructPattern *pattern = parseMultiDestructVar(parser);
-
-    bool constant = false;
-    if (match(parser, TOK_DOUBLE_COLON)) constant = true;
-    else if (!match(parser, TOK_ASSIGN)) return NULL;
-
-    ZNode *expr = parseMultiExpr(parser);
-
-    if (!expr) {
-        zlog(parser->state, peek(parser), Z202B);
-    }
-
-    ZNode *var = makenodevar(parser->allocator, pattern, NULL, expr);
-    var->varDecl.constant = constant;
-    return setspan(parser, var, start);
-}
-
-ZNode *parseVarDefTyped(ZParser *parser) {
-    ZToken *start = peek(parser);
-
-    if (!check(parser, TOK_IDENT) && !check(parser, TOK_LPAREN) && !check(parser, TOK_LBRACKET)) {
-        zlog(parser->state, start, Z202C);
-        return NULL;
-    }
-
-    ZVarDestructPattern *var = parseDestructVar(parser, false);
-
-    expect(parser, TOK_COLON);
-
-    ZType *type = parseType(parser);
-    guard(type);
-
-    ZNode *expr = NULL;
-    bool uninit = false;
-
-    /* No '=' at all: zero-initialized by default.
-     * '= ?'         : explicitly left uninitialized.
-     * '= <expr>'    : normal initializer. */
-    if (match(parser, TOK_EQ)) {
-        if (match(parser, TOK_OPT)) {
-            uninit = true;
-        } else {
-            expr = parseMultiExpr(parser);
-            if (!expr) {
-                zlog(parser->state, peek(parser), Z202D);
-                return NULL;
-            }
-        }
-    }
-
-    ZNode *node = makenodevar(parser->allocator, var, type, expr);
-    if (node) node->varDecl.uninit = uninit;
-    return setspan(parser, node, start);
-}
-
-ZNode *parseVarDef(ZParser *parser) {
-    ZParseFunc func[] = { parseVarInferred, parseVarDefTyped };
-    return parseOrGrammar(parser, func, 2);
+ZNode *parseVar(ZParser *parser) {
+    ZVarDestructPattern *p = parseMultiDestructVar(parser, false);
+    return parseVarFrom(parser, p);
 }
 
 
@@ -340,21 +330,6 @@ ZNode *parseReturn(ZParser *parser) {
 }
 
 
-static ZNode *parseCondDestructVar(ZParser *parser) {
-    ZToken *start = peek(parser);
-    ZVarDestructPattern *pattern = parseDestructVar(parser, true);
-    guard(pattern);
-    expect(parser, TOK_ASSIGN);
-    parser->noStructLit = true;
-    ZNode *expr = tryParse(parser, parseExpr(parser));
-    parser->noStructLit = false;
-
-    guard(expr);
-
-    return setspan(parser, makenodevar(parser->allocator, pattern, NULL, expr), start);
-}
-
-
 static ZNode *parseIfBlock(ZParser *parser) {
     ZToken *start = peek(parser);
     if (check(parser, TOK_DO)       ||
@@ -387,107 +362,53 @@ static ZNode *parseIfBlock(ZParser *parser) {
 }
 
 
-static ZNode *parseIfLet(ZParser *parser) {
+ZNode *parseIf(ZParser *parser) {
     ZToken *start = peek(parser);
     expect(parser, TOK_IF);
-    ZToken *bindingStart = peek(parser);
-    ZVarDestructPattern *pattern = parseDestructVar(parser, true);
-    guard(pattern);
-    expect(parser, TOK_ASSIGN);
-    bool savedNoStructLit = parser->noStructLit;
-    parser->noStructLit = true;
-    ZNode *expr = parseExpr(parser);
-    parser->noStructLit = savedNoStructLit;
-    guard(expr);
-    ZNode *var  = makenodevar(parser->allocator, pattern, NULL, expr);
-    setspan(parser, var, bindingStart);
+    ZParserSnapshot snapshot = store(parser);
+
+    ZVarDestructPattern *p = tryParse(parser, parseMultiDestructVar(parser, true));
+
+    ZNode *cond = NULL;
+    if (p && (check(parser, TOK_COLON) ||
+            check(parser, TOK_ASSIGN))) {
+        cond = parseVarFrom(parser, p);
+        if (!cond || !cond->varDecl.rvalue) {
+            zlog(parser->state, peek(parser), Z2010);
+        }
+    } else {
+        undo(parser, snapshot);
+        parser->noStructLit = true;
+        cond = parseExpr(parser);
+        parser->noStructLit = false;
+    }
+    if (!cond) return NULL;
 
     ZNode *body = parseIfBlock(parser);
 
     ZNode *elseBranch = NULL;
     if (match(parser, TOK_ELSE)) {
-        elseBranch = parseOrGrammar(
-            parser, (ZParseFunc[]){ parseIf, parseIfBlock }, 2
-        );
+        elseBranch = check(parser, TOK_IF) ?
+            parseIf(parser) :
+            parseExpr(parser);
     }
-
-    ZNode *iflet                = makenode(parser->allocator, NODE_IF);
-    iflet->ifStmt.cond          = var;
-    iflet->ifStmt.body          = body;
-    iflet->ifStmt.elseBranch    = elseBranch;
-    return setspan(parser, iflet, start);
-}
-
-
-static ZNode *parseIfStmt(ZParser *parser) {
-    ZToken *start = peek(parser);
-    expect(parser, TOK_IF);
-
-    parser->noStructLit = true;
-    ZNode *cond = parseExpr(parser);
-    parser->noStructLit = false;
-    guard(cond);
-
-    ZNode *body = parseIfBlock(parser);
-    guard(body);
 
     ZNode *node = makenode(parser->allocator, NODE_IF);
 
-    if (canPeek(parser) && match(parser, TOK_ELSE)) {
-        ZNode *elseBody = parseOrGrammar(parser, (ZParseFunc[]){
-            parseIf, parseExpr
-        }, 2);
-        if (!elseBody) return NULL;
-        node->ifStmt.elseBranch = elseBody;
-    }
+    node->ifStmt.cond       = cond;
+    node->ifStmt.body       = body;
+    node->ifStmt.elseBranch = elseBranch;
 
-    node->ifStmt.cond   = cond;
-    node->ifStmt.body   = body;
-    node->tok           = start;
     return setspan(parser, node, start);
 }
 
 
-ZNode *parseIf(ZParser *parser) {
-    return parseOrGrammar(parser, (ZParseFunc[]){parseIfLet, parseIfStmt}, 2);
-}
-
-
-static ZNode *parseWhile(ZParser *parser) {
-    ZToken *start = peek(parser);
-
-    if (!check(parser, TOK_FOR))
-        return NULL;
-    consume(parser);
-
-    parser->noStructLit = true;
-    ZNode *cond = tryParse(parser, parseExpr(parser));
-    parser->noStructLit = false;
-    if (!cond) {
-        zlog(parser->state, peek(parser), Z201F);
-    }
-    ZNode *body = tryParse(parser, parseBlockOrInline(parser, true));
-
-    ZNode *node = makenode(parser->allocator, NODE_WHILE);
-    node->whileStmt.branch  = body;
-    node->whileStmt.cond    = cond;
-    return setspan(parser, node, start);
-}
-
-
-static ZNode *parseForIn(ZParser *parser) {
-    ZToken *start = peek(parser);
-
-    if (!check(parser, TOK_FOR))
-        return NULL;
-    consume(parser);
-
-    ZVarDestructPattern *binding = parseMultiDestructVar(parser);
+static ZNode *parseForInFrom(ZParser *parser, ZVarDestructPattern *binding) {
     expect(parser, TOK_IN);
     parser->noStructLit = true;
-    ZNode *iter = tryParse(parser, parseExpr(parser));
+    ZNode *iter = parseExpr(parser);
     parser->noStructLit = false;
-    ZNode *block = tryParse(parser, parseBlockOrInline(parser, true));
+    ZNode *block = parseBlockOrInline(parser, true);
 
     guard(binding && iter && block);
 
@@ -495,51 +416,43 @@ static ZNode *parseForIn(ZParser *parser) {
     node->forin.binding = binding;
     node->forin.iter    = iter;
     node->forin.body    = block;
-    node->tok = start;
+    node->tok = binding->tok;
 
-    return setspan(parser, node, start);
+    return setspan(parser, node, binding->tok);
 }
 
 
-static ZNode *parseForLet(ZParser *parser) {
-    ZToken *start = peek(parser);
-
-    if (!check(parser, TOK_FOR))
-        return NULL;
-    consume(parser);
-
-    ZNode *cond = tryParse(parser, parseCondDestructVar(parser));
-    ZNode *body = tryParse(parser, parseBlockOrInline(parser, true));
-    guard(body);
-
-    ZNode *node = makenode(parser->allocator, NODE_WHILE);
-    node->whileStmt.branch  = body;
-    node->whileStmt.cond    = cond;
-    node->tok               = start;
-    return setspan(parser, node, start);
+static ZNode *makeWhileNode(ZParser *parser, ZToken *start, ZNode *cond, ZNode *body) {
+    ZNode *w            = makenode(parser->allocator, NODE_WHILE);
+    w->whileStmt.cond   = cond;
+    w->whileStmt.branch = body;
+    return w;
 }
 
 
 ZNode *parseLoops(ZParser *parser) {
     ZToken *start = peek(parser);
-    ensure(check(parser, TOK_FOR), "Expected 'for' keyword");
+    ensure(match(parser, TOK_FOR), "Expected 'for' keyword");
 
     // Infinite loop without condition
-    if (checkAhead(parser, TOK_LBRACKET, 1) ||
-        checkAhead(parser, TOK_DO, 1)       ) {
-        Allocator *allocator    = parser->allocator;
-        ZNode *node             = makenode(allocator, NODE_WHILE);
-        node->tok               = consume(parser);
-        node->whileStmt.branch  = parseBlockOrInline(parser, true);
-        node->whileStmt.cond    = NULL;
-
-        return setspan(parser, node, start);
+    if (check(parser, TOK_LBRACKET) || check(parser, TOK_DO)) {
+        ZNode *body = parseBlockOrInline(parser, true);
+        return setspan(parser, makeWhileNode(parser, start, NULL, body), start);
     }
 
-    ZParseFunc f[] = { parseForIn, parseForLet, parseWhile };
-    ZNode *node = parseOrGrammar(parser, f, sizeof(f) / sizeof(f[0]));
+    ZParserSnapshot s       = store(parser);
+    ZVarDestructPattern *p  = tryParse(parser, parseMultiDestructVar(parser, true));
 
-    if (node) node->tok = start;
-
-    return node;
+    if (p && (check(parser, TOK_ASSIGN) || check(parser, TOK_COLON))) {
+        ZNode *var      = parseVarFrom(parser, p);
+        ZNode *body     = parseBlockOrInline(parser, true);
+        return makeWhileNode(parser, start, var, body);
+    } else if (p && check(parser, TOK_IN)) {
+        return parseForInFrom(parser, p);
+    } else {
+        undo(parser, s);
+        ZNode *cond = parseExpr(parser);
+        ZNode *body = parseBlockOrInline(parser, true);
+        return makeWhileNode(parser, start, cond, body);
+    }
 }

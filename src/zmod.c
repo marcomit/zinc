@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdarg.h>
+#include <sys/stat.h>
 
 #define indent(t) for (u8 i = 0; i < (t); i++) printf("  ");
 
@@ -987,10 +988,20 @@ ZLog *vmakelog( ZState *state,
 
 static pthread_mutex_t logLock = PTHREAD_MUTEX_INITIALIZER;
 
+static bool logAcquire(void) {
+    if (logSink) return false;
+    pthread_mutex_lock(&logLock);
+    return true;
+}
+
+static void logRelease(bool locked) {
+    if (locked) pthread_mutex_unlock(&logLock);
+}
+
 #define LOG_FUNC(name, level)                                                   \
 void name(ZState *state, ZToken *tok, const char *src_file,                     \
             int src_line, const char *fmt, ...) {                               \
-    pthread_mutex_lock(&logLock);                                               \
+    bool locked = logAcquire();                                                 \
     va_list args;                                                               \
     va_start(args, fmt);                                                        \
                                                                                 \
@@ -1003,7 +1014,7 @@ void name(ZState *state, ZToken *tok, const char *src_file,                     
         args);                                                                  \
                                                                                 \
     va_end(args);                                                               \
-    pthread_mutex_unlock(&logLock);                                             \
+    logRelease(locked);                                                         \
 }
 
 LOG_FUNC(_error,    Z_ERROR)
@@ -1020,7 +1031,7 @@ static const ZDiagnostic ZDiagnostics[] = {
 
 ZLog *_log(ZState *state, ZToken *tok, ZDiagCode code,
                  const char *src_file, int src_line, ...) {
-    pthread_mutex_lock(&logLock);
+    bool locked = logAcquire();
 
     va_list args;
     va_start(args, src_line);
@@ -1033,7 +1044,7 @@ ZLog *_log(ZState *state, ZToken *tok, ZDiagCode code,
     log->code = code;
     log->hint = (char *)ZDiagnostics[code].hint;
 
-    pthread_mutex_unlock(&logLock);
+    logRelease(locked);
     return log;
 }
 
@@ -1047,20 +1058,20 @@ void flushLogs(ZState *state, ZLog *logs) {
 
 ZLog *emitHint(ZLog *log, const char *fmt, ...) {
     if (!log) return log;
-    pthread_mutex_lock(&logLock);
+    bool locked = logAcquire();
 
     va_list args;
     va_start(args, fmt);
     log->hint = vformat(heapAllocator, fmt, args);
     va_end(args);
 
-    pthread_mutex_unlock(&logLock);
+    logRelease(locked);
     return log;
 }
 
 ZLog *emitNote(ZLog *log, ZToken *tok, const char *fmt, ...) {
     if (!log) return log;
-    pthread_mutex_lock(&logLock);
+    bool locked = logAcquire();
 
     va_list args;
     va_start(args, fmt);
@@ -1072,15 +1083,13 @@ ZLog *emitNote(ZLog *log, ZToken *tok, const char *fmt, ...) {
     note->message = message;
     vecpush(log->notes, note);
 
-    pthread_mutex_unlock(&logLock);
+    logRelease(locked);
     return log;
 }
 
 static bool fileExists(const char *path) {
-    FILE *f = fopen(path, "r");
-    if (!f) return false;
-    fclose(f);
-    return true;
+    struct stat st;
+    return stat(path, &st) == 0 && S_ISREG(st.st_mode);
 }
 
 static bool isAbsolutePath(const char *path) {

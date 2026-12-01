@@ -864,14 +864,14 @@ ZVarDestructPattern *parseDestructVar(ZParser *parser, bool conditional) {
     return cur;
 }
 
-ZVarDestructPattern *parseMultiDestructVar(ZParser *parser) {
+ZVarDestructPattern *parseMultiDestructVar(ZParser *parser, bool condition) {
     ZToken *start = peek(parser);
-    ZVarDestructPattern *pattern = parseDestructVar(parser, false);
+    ZVarDestructPattern *pattern = parseDestructVar(parser, condition);
     if (match(parser, TOK_COMMA)) {
         ZVarDestructPattern **list = NULL;
         vecpush(list, pattern);
         do {
-            ZVarDestructPattern *next = parseDestructVar(parser, false);
+            ZVarDestructPattern *next = parseDestructVar(parser, condition);
             if (!next) break;
             vecpush(list, next);
         } while (match(parser, TOK_COMMA));

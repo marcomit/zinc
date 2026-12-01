@@ -2,6 +2,7 @@
 #define ZPARSE_H
 
 #include "zinc/zinc.h"
+#include "zinc/znode.h"
 #include "zvisit.h"
 
 #include <stddef.h>
@@ -74,7 +75,7 @@ typedef struct ZParser {
 
     /* Used to track temporary errors and find a valid path. */
     usize           *errstack;
-    ZLog            *logs;
+    vec(ZLog)       logs;
 
     ZMacroParser    macroParser;
 
@@ -182,7 +183,7 @@ ZNode *parseMatch                   (ZParser *, bool);
 ZNode *parseUnary                   (ZParser *);
 ZNode *parseLoops                   (ZParser *);
 ZNode *parseReturn                  (ZParser *);
-ZNode *parseVarDef                  (ZParser *);
+ZNode *parseVar                     (ZParser *);
 ZNode *parseBinary                  (ZParser *);
 ZNode *parsePrimary                 (ZParser *);
 ZNode *parseAnonFunc                (ZParser *);
@@ -193,8 +194,6 @@ ZType *parseBaseType                (ZParser *);
 ZType *parseFuncType                (ZParser *);
 ZType *parseTypeArray               (ZParser *);
 ZNode *parseStructLit               (ZParser *);
-ZNode *parseVarInferred             (ZParser *);
-ZNode *parseVarDefTyped             (ZParser *);
 ZNode *parseTypeAsExpr              (ZParser *);
 ZNode *parseBlockOrInline           (ZParser *, bool);
 ZNode *_parseStructLit              (ZParser *, ZToken **);
@@ -211,7 +210,7 @@ ZNode *parseForeignBlock            (ZParser *, ZAnnotation **, bool);
 ZNode *parseForeignInlineDecl       (ZParser *, ZAnnotation **, bool);
 ZNode                **parseCapabilityList  (ZParser *);
 ZType                **parseGenericsDecl    (ZParser *);
-ZVarDestructPattern  *parseMultiDestructVar (ZParser *);
+ZVarDestructPattern  *parseMultiDestructVar (ZParser *, bool);
 ZVarDestructPattern  *parseDestructVar      (ZParser *, bool);
 ZType                *parseAnonStruct       (ZParser *, ZAnnotation **);
 ZType                *parseAnonEnum         (ZParser *, ZAnnotation **);
