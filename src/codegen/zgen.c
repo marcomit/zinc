@@ -2102,6 +2102,7 @@ static void storeSumBranch(ZCodegen *ctx, ZMIRValueRef alloca, ZMIRTypeRef sumZM
 
 static inline ZMIRValueRef genTruth(
     ZCodegen *ctx, ZNode *node) {
+    if (!node) return ZMIRConstInt(i1Type, true, true);
     ZMIRValueRef cond = genExpr(ctx, node);
     if (!cond || node->type == NODE_VAR_DECL) return cond;
     return genCond(ctx, cond, node->resolved, Z_PREDICATE_NE);

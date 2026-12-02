@@ -98,12 +98,13 @@ static void analyzeIf(ZThreadSem *ctx, ZNode *curr) {
 }
 
 static void analyzeWhile(ZThreadSem *ctx, ZNode *curr) {
-    bool isForLet = curr->whileStmt.cond->type == NODE_VAR_DECL;
+    bool hasCond = curr->whileStmt.cond != NULL;
+    bool isForLet = hasCond && curr->whileStmt.cond->type == NODE_VAR_DECL;
     if (isForLet) beginScope(ctx, curr);
-    ZType *cond = resolveType(ctx, curr->whileStmt.cond, NULL);
+    ZType *cond = hasCond ? resolveType(ctx, curr->whileStmt.cond, NULL) : NULL;
 
     if (!isForLet) {
-        if (!isComparable(ctx, cond)) {
+        if (hasCond && !isComparable(ctx, cond)) {
             zlog(ctx->state, curr->whileStmt.cond->tok, Z3021);
         }
 

@@ -1,0 +1,10 @@
+printf :: foreign fn (*char, ..) void
+main :: fn () i32 {
+    val: i32 = 0
+    for {
+        if val == 10 break
+        printf("%d\n", val)
+        val += 1
+    }
+    return 0
+}
