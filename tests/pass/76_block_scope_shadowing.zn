@@ -1,0 +1,121 @@
+printf :: foreign fn (*char, ..) i32
+malloc :: foreign fn (usize) *u8
+
+P :: struct { x: i32 }
+
+Opt :: enum {
+    Some(i32)
+    None
+}
+
+ifElse :: fn (n: i32) {
+    if n > 5 {
+        p := malloc(sizeof P) as *P
+        p.x = 1
+        printf("then x=%d\n", p.x)
+    } else {
+        p := malloc(sizeof P) as *P
+        p.x = 2
+        printf("else x=%d\n", p.x)
+    }
+}
+
+elseIfChain :: fn (n: i32) {
+    if n == 0 {
+        v := 10
+        printf("a v=%d\n", v)
+    } else if n == 1 {
+        v := 20
+        printf("b v=%d\n", v)
+    } else {
+        v := 30
+        printf("c v=%d\n", v)
+    }
+}
+
+deferBranches :: fn (n: i32) {
+    if n > 0 {
+        defer printf("defer then\n")
+        printf("body then\n")
+    } else {
+        defer printf("defer else\n")
+        printf("body else\n")
+    }
+    printf("after if\n")
+}
+
+ifLet :: fn (o: Opt) {
+    if Opt.Some(v) := o {
+        w := v + 1
+        printf("some w=%d\n", w)
+    } else {
+        w := 99
+        printf("none w=%d\n", w)
+    }
+}
+
+matchArms :: fn (o: Opt) {
+    match o {
+        Opt.Some(v) {
+            k := v * 2
+            printf("match some k=%d\n", k)
+        },
+        Opt.None() {
+            k := 7
+            printf("match none k=%d\n", k)
+        }
+    }
+}
+
+bareBlocks :: fn () {
+    {
+        b := 1
+        defer printf("bare defer 1\n")
+        printf("bare b=%d\n", b)
+    }
+    {
+        b := 2
+        printf("bare b=%d\n", b)
+    }
+    printf("after bare\n")
+}
+
+ifExpr :: fn (n: i32) i32 {
+    r := if n > 0 {
+        t := n * 10
+        break t
+    } else {
+        t := n - 1
+        break t
+    }
+    return r
+}
+
+outerShadow :: fn () {
+    x := 1
+    if x == 1 {
+        x := 2
+        printf("inner x=%d\n", x)
+    } else {
+        printf("never\n")
+    }
+    printf("outer x=%d\n", x)
+}
+
+main :: fn () i32 {
+    ifElse(9)
+    ifElse(1)
+    elseIfChain(0)
+    elseIfChain(1)
+    elseIfChain(2)
+    deferBranches(1)
+    deferBranches(0)
+    ifLet(Opt.Some(4))
+    ifLet(Opt.None())
+    matchArms(Opt.Some(4))
+    matchArms(Opt.None())
+    bareBlocks()
+    printf("ifExpr %d %d\n", ifExpr(3), ifExpr(-3))
+    outerShadow()
+    return 0
+}

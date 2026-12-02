@@ -3135,15 +3135,19 @@ static ZMIRValueRef genAnonFunc(ZCodegen *ctx, ZNode *node) {
 }
 
 static ZMIRValueRef genBlockExpr(ZCodegen *ctx, ZNode *node) {
+    ZMIRValueRef value = NULL;
+    beginScope(Z_SCOPE_BLOCK, ctx);
     for (usize i = 0; i < veclen(node->block); i++) {
         ZNode *stmt = node->block[i];
         if (stmt->type == NODE_BREAK && stmt->breakStmt.expr) {
-            return genExpr(ctx, stmt->breakStmt.expr);
-        } else {
-            genStmt(ctx, stmt);
+            value = genExpr(ctx, stmt->breakStmt.expr);
+            break;
         }
+        genStmt(ctx, stmt);
     }
-    return NULL;
+    genChainDefer(ctx, ctx->scope->parent);
+    endScope(ctx);
+    return value;
 }
 
 ZMIRValueRef _getFlagOptional(ZCodegen *ctx,
@@ -3860,6 +3864,20 @@ static void genBlock(ZCodegen *ctx, ZNode *block) {
 }
 
 /**
+ * @brief Generate a block statement in its own scope.
+ *
+ * Mirrors the semantic analysis, where a block statement opens a new scope:
+ * sibling blocks (e.g. the branches of an if/else) can declare variables with
+ * the same name, and each block fires its own defers when it ends.
+ */
+static void genScopedBlock(ZCodegen *ctx, ZNode *block) {
+    beginScope(Z_SCOPE_BLOCK, ctx);
+    genBlock(ctx, block);
+    genChainDefer(ctx, ctx->scope->parent);
+    endScope(ctx);
+}
+
+/**
  * @brief Genearetes break instruction.
  *
  * The break statement is just a jump to the end of the block.
@@ -4032,7 +4050,7 @@ static void genStmt(ZCodegen *ctx, ZNode *stmt) {
     case NODE_IF:           genIf           (ctx, stmt);    break;
     case NODE_RETURN:       genRet          (ctx, stmt);    break;
     case NODE_CALL:         genCall         (ctx, stmt);    break;
-    case NODE_BLOCK:        genBlock        (ctx, stmt);    break;
+    case NODE_BLOCK:        genScopedBlock  (ctx, stmt);    break;
     case NODE_WHILE:        genWhile        (ctx, stmt);    break;
     case NODE_FORIN:        genForIn        (ctx, stmt);    break;
     case NODE_BREAK:        genBreak        (ctx, stmt);    break;

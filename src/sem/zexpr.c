@@ -1108,6 +1108,7 @@ static ZType *resolveIf(ZThreadSem *ctx, ZNode *node, ZType *inferred) {
 
 static ZType *resolveBlock(ZThreadSem *ctx, ZNode *block, ZType *inferred) {
     ZType *breakType = NULL;
+    beginScope(ctx, block);
     for (usize i = 0; i < veclen(block->block); i++) {
         ZNode *stmt = block->block[i];
         if (stmt->type == NODE_BREAK || stmt->type == NODE_IF) {
@@ -1116,6 +1117,7 @@ static ZType *resolveBlock(ZThreadSem *ctx, ZNode *block, ZType *inferred) {
             analyzeStmt(ctx, stmt);
         }
     }
+    endScope(ctx);
 
     if (!breakType) {
         zlog(ctx->state, block->tok, Z3022);
