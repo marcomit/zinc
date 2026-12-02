@@ -1,0 +1,22 @@
+then x=1
+else x=2
+a v=10
+b v=20
+c v=30
+body then
+defer then
+after if
+body else
+defer else
+after if
+some w=5
+none w=99
+match some k=8
+match none k=7
+bare b=1
+bare defer 1
+bare b=2
+after bare
+ifExpr 30 -4
+inner x=2
+outer x=1
