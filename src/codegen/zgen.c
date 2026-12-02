@@ -20,6 +20,7 @@
 static void         genStmt             (ZCodegen *, ZNode *);
 static void         genBlock            (ZCodegen *, ZNode *);
 static void         storeArray          (ZCodegen *, ZMIRStack *, ZMIRValueRef);
+static void         storeZero           (ZCodegen *, ZMIRTypeRef, ZMIRValueRef);
 static void         genFuncVars         (ZCodegen *, ZNode *);
 static usize        addFuncArgs         (ZCodegen *, ZMIRValueRef, ZNode **, usize, bool);
 static void         genNamespace        (ZCodegen *, ZNode *);
@@ -1190,6 +1191,25 @@ static void genGlobalVar(ZCodegen *ctx, ZNode *node) {
 }
 
 /**
+ * @brief Stores the zero value of 'type' into 'ptr'.
+ *
+ * Arrays are cleared with llvm.memset rather than a first-class
+ * 'store [N x T] zeroinitializer': InstCombine splits such a store into one
+ * store per element, so a single 16K buffer made -O2 take seconds.
+ */
+static void storeZero(ZCodegen *ctx, ZMIRTypeRef type, ZMIRValueRef ptr) {
+    usize size = ZMIRSizeOf(type);
+    if (ZMIRGetTypeKind(type) == ZMIRArrayTypeKind && size > 0) {
+        ZMIRBuildMemSet(
+            ctx->builder, ptr, ZMIRConstInt(i8Type, 0, false),
+            size, ZMIRGetAlignment(ptr)
+        );
+        return;
+    }
+    ZMIRBuildStore(ctx->builder, ZMIRConstNull(type), ptr);
+}
+
+/**
  * @brief Zero-initializes a variable's stack allocation.
  *
  * Fixed-size arrays keep their data in a separate 'elem' buffer from the
@@ -1198,7 +1218,7 @@ static void genGlobalVar(ZCodegen *ctx, ZNode *node) {
  */
 static void genZeroInit(ZCodegen *ctx, ZType *type, ZMIRStack *stack) {
     if (type->kind == Z_TYPE_ARRAY && type->array.size > 0 && stack->elem) {
-        ZMIRBuildStore(ctx->builder, ZMIRConstNull(stack->elemType), stack->elem);
+        storeZero(ctx, stack->elemType, stack->elem);
         storeArray(
             ctx, stack, ZMIRConstInt(i64Type, type->array.size, false)
         );
@@ -1312,7 +1332,7 @@ static ZMIRValueRef genArrayLitPtr(ZCodegen *ctx, ZNode *node) {
 
     ZMIRTypeRef elemType = genType(ctx, node->resolved->array.base);
     if (node->resolved->array.size > veclen(node->arraylit)) {
-        ZMIRBuildStore(ctx->builder, ZMIRConstNull(stack->elemType), stack->elem);
+        storeZero(ctx, stack->elemType, stack->elem);
     }
 
     for (usize i = 0; i < veclen(node->arraylit); i++) {
@@ -2727,7 +2747,7 @@ static ZMIRValueRef castArrayLit(ZCodegen *ctx, ZNode *node) {
 
     ZNode *lit = node->castExpr.expr;
     if (to->array.size > veclen(lit->arraylit)) {
-        ZMIRBuildStore(ctx->builder, ZMIRConstNull(stack->elemType), stack->elem);
+        storeZero(ctx, stack->elemType, stack->elem);
     }
 
     for (usize i = 0; i < veclen(lit->arraylit); i++) {
