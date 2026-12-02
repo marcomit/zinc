@@ -56,13 +56,13 @@ typedef struct ZFuncTable {
     ZType           *base;
 
     /* A list of functions that have [receiver] as a receiver type */
-    ZNode           **funcDef;
+    vec(ZNode *)    funcDef;
     hashset_t       seenReceiverFuncs;
 
     /* A list of static functions for that type.
      * A static function is available only when the type is an identifier.
      */
-    ZNode           **staticFuncDef;
+    vec(ZNode *)    staticFuncDef;
     hashset_t       seenStaticFuncs;
 
     ZType           **facets;
@@ -100,7 +100,9 @@ struct ZThreadSem {
 
     /* All func tables usable during this module's analysis (own funcs +
      * imported funcs), keyed by receiver/base type. Used by every lookup. */
-    ZFuncTable  **funcs;
+    // ZFuncTable  **funcs;
+    // ZMap(zstr, ZFuncTable *) funcs;
+    vec(ZFuncTable *)   funcs;
 
     /* Funcs this module exports: own pub funcs plus funcs pulled in via
      * `pub use`. Only discoverImport touches this. */
