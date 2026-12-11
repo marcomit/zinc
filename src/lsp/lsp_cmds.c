@@ -244,7 +244,7 @@ static ZVisitorState visit_position(ZNode *node, ZClientData data) {
         return Z_BREAK;
     }
     vecpushwith(res->path, node, res->allocator);
-    if (node->type == NODE_BLOCK && node->scope) res->scope = node->scope;
+    if (node->type == NODE_BLOCK && node->block.scope) res->scope = node->block.scope;
 #endif
 
     return Z_CONTINUE;

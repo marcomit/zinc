@@ -120,6 +120,88 @@ typedef enum {
     NODE_TYPE_COUNT
 } ZNodeType;
 
+/* Shared payload of every node carrying NODE_DECL_MASK.
+ * The common fields (name, generics, pub) live here so that passes which
+ * treat declarations uniformly (symbol registration, visibility, LSP) don't
+ * need to switch on the node kind. Kind-specific data lives in the union.
+ * */
+typedef struct {
+    /* NULL for NODE_IMPL: impl blocks are anonymous. */
+    ZToken      *name;
+
+    /* Generic parameters (functions, structs, facets, impls). */
+    ZType       **generics;
+
+    bool        pub;
+
+    union {
+        /* NODE_STRUCT */
+        struct {
+            /* Array of NODE_FIELD / NODE_EMBED_FIELD / NODE_FUNC_FIELD. */
+            ZNode       **fields;
+        } structDef;
+
+        /* NODE_ENUM
+         * Enums are the combination of a union with an integer
+         * that indicates which field is 'active'.
+         * enum Shape {
+         *     Square(f32),
+         *     Rectangle(f32, f32),
+         *     Circle(f32)
+         * }
+         * */
+        struct {
+            /* Array of NODE_ENUM_FIELD. */
+            ZNode       **fields;
+        } enumDef;
+
+        /* NODE_FUNC */
+        struct {
+            char        *mangled;
+
+            /* Always parsed as Z_TYPE_PRIMITIVE. */
+            ZType       *base;
+
+            ZNode       **args;
+
+            ZNode       *body;
+
+            /* NODE_FIELD */
+            ZNode       *receiver;
+
+            ZNode       **capabilities;
+        } funcDef;
+
+        /* NODE_TYPEDEF: `name` is the alias. */
+        struct {
+            ZType       *type;
+        } typeDef;
+
+        /* NODE_FACET */
+        struct {
+            /* Array of NODE_FIELD */
+            ZNode       **funcs;
+        } facetDef;
+
+        /* NODE_IMPL */
+        struct {
+            ZType       **facets;
+            ZType       *base;
+            ZNode       **funcs;
+            ZNode       **capabilities;
+        } implDef;
+
+        /* NODE_NAMESPACE: `name` is the library token. */
+        struct {
+            /* Array of NODE_FOREIGN */
+            vec(ZNode *) children;
+            ZType       **capabilities;
+        } namespaceDef;
+
+        /* NODE_FOREIGN has no kind-specific data: its type is `resolved`. */
+    };
+} ZNodeDecl;
+
 struct ZNode {
     ZNodeType       type;
     ZType           *resolved;
@@ -196,52 +278,21 @@ struct ZNode {
         } varDecl;
 
         struct {
-            /* Scope is assigned in the semantic analyzer.
-             * Used for every type of block statement (e.g. if/for/functions...)
-             * The scope is used to lookup symbols during the code generation.
-             * */
-            ZScope  *scope;
-            /* The list of statements. */
-            struct {
-                bool        pub;
-                ZNode       **block;
-                ZType       **capabilities;
-            };
-        };
-        struct {
             ZType   *type;
             ZToken  *identifier;
             ZNode   *defaultValue;
         } field;
 
-        union {
-            struct {
-                ZToken  *name;
-                char    *mangled;
+        /* Every node with NODE_DECL_MASK. */
+        ZNodeDecl   decl;
 
-                /* Always parsed as Z_TYPE_PRIMITIVE. */
-                ZType   *base;
-
-                ZNode   **args;
-
-                ZNode   *body;
-
-                /* NODE_FIELD */
-                ZNode   *receiver;
-
-                ZType   **generics;
-
-                ZAnnotation **annotations;
-                ZNode   **capabilities;
-
-                bool    pub;
-            } funcDef;
-
-            struct {
-                ZToken      *name;
-                bool        pub;
-            } foreignDecl;
-        };
+        /* NODE_BLOCK */
+        struct {
+            vec(ZNode *) children;
+            /* Assigned in the semantic analyzer, used to lookup symbols
+             * during code generation. */
+            ZScope      *scope;
+        } block;
 
         struct {
             ZNode   *callee;
@@ -255,29 +306,6 @@ struct ZNode {
              */
             ZNode   *func;
         } call;
-
-        struct {
-            ZToken      *ident;
-            ZNode       **fields;
-            ZType       **generics;
-            bool        pub;
-        } structDef;
-
-        /* Enums are the combination of a union with an integer
-         * that indicates which field is 'active'.
-         * enum Shape {
-         *     Square(f32),
-         *     Rectangle(f32, f32),
-         *     Circle(f32)
-         * }
-         * */
-        struct {
-            /* The name of the enum. */
-            ZToken      *name;
-            /* Fields are a list of enumField. */
-            ZNode       **fields;
-            bool        pub;
-        } enumDef;
 
         /* Representation of an enum's field.
          * It stores the name of the field (e.g. Square or Circle)
@@ -329,12 +357,6 @@ struct ZNode {
         } structlit;
 
         struct {
-            ZToken          *alias;
-            ZType           *type;
-            bool            pub;
-        } typeDef;
-
-        struct {
             /* Named imports. */
             ZToken *name;
 
@@ -374,26 +396,6 @@ struct ZNode {
             ZNode   *block;
             bool    isInline;
         } capability;
-
-        struct {
-            ZToken      *name;
-            bool        pub;
-
-            /* Array of NODE_FIELD */
-            ZNode       **funcs;
-
-            ZType       **generics;
-        } facet;
-
-        struct {
-            bool        pub;
-            ZType       **facets;
-            ZType       **generics;
-            ZType       *base;
-            // ZToken      *self;
-            ZNode       **funcs;
-            ZNode       **capabilities;
-        } impl;
 
         struct {
             ZNode *expr;

@@ -169,8 +169,8 @@ static bool satisfyReturn(ZThreadSem *ctx, ZNode *node) {
     case NODE_CAPABILITY:
         return satisfyReturn(ctx, node->capability.block);
     case NODE_BLOCK:
-        for (usize i = 0; i < veclen(node->block); i++) {
-            if (satisfyReturn(ctx, node->block[i])) return true;
+        for (usize i = 0; i < veclen(node->block.children); i++) {
+            if (satisfyReturn(ctx, node->block.children[i])) return true;
         }
         return false;
 
@@ -183,53 +183,53 @@ static bool satisfyReturn(ZThreadSem *ctx, ZNode *node) {
 }
 
 void analyzeFunc(ZThreadSem *ctx, ZNode *curr) {
-    for (usize i = 0; i < veclen(curr->funcDef.generics); i++) {
-        putGeneric(ctx, curr->funcDef.generics[i]);
+    for (usize i = 0; i < veclen(curr->decl.generics); i++) {
+        putGeneric(ctx, curr->decl.generics[i]);
     }
 
     beginScope(ctx, curr);
-    if (curr->funcDef.body) {
-        curr->funcDef.body->scope = ctx->current;
+    if (curr->decl.funcDef.body) {
+        curr->decl.funcDef.body->block.scope = ctx->current;
     }
-    if (curr->funcDef.base) {
-        ZType *res = resolveTypeRef(ctx, curr->funcDef.base);
+    if (curr->decl.funcDef.base) {
+        ZType *res = resolveTypeRef(ctx, curr->decl.funcDef.base);
         if (!res) {
             zlog(ctx->state,
-                    curr->funcDef.base->primitive.token,
+                    curr->decl.funcDef.base->primitive.token,
                     Z3041,
-                    curr->funcDef.base->primitive.token->str);
+                    curr->decl.funcDef.base->primitive.token->str);
             return;
         }
     }
 
-    if (curr->funcDef.receiver) {
-        ZNode *receiver = curr->funcDef.receiver;
+    if (curr->decl.funcDef.receiver) {
+        ZNode *receiver = curr->decl.funcDef.receiver;
         ZType *recType  = resolveTypeRef(ctx, receiver->resolved);
         receiver->resolved = recType;
 
         ZSymbol *sym = makesymbol(ctx->allocator, Z_SYM_VAR);
-        sym->name       = receiver->field.identifier;
-        sym->type       = recType;
-        sym->node       = curr->funcDef.receiver;
-        sym->isPublic   = false;
-        sym->useCount   = 1;
+        sym->name     = receiver->field.identifier;
+        sym->type     = recType;
+        sym->node     = curr->decl.funcDef.receiver;
+        sym->isPublic = false;
+        sym->useCount = 1;
         putSymbol(ctx, sym);
     }
 
     analyzeFuncArgs(ctx,
         curr->resolved->func.args,
-        curr->funcDef.args,
+        curr->decl.funcDef.args,
         NULL
     );
 
     analyzeFuncArgs(ctx,
         curr->resolved->func.capabilities,
-        curr->funcDef.capabilities,
+        curr->decl.funcDef.capabilities,
         NULL
     );
 
-    for (usize i = 0; i < veclen(curr->funcDef.capabilities); i++) {
-        putCapability(ctx, curr->funcDef.capabilities[i]);
+    for (usize i = 0; i < veclen(curr->decl.funcDef.capabilities); i++) {
+        putCapability(ctx, curr->decl.funcDef.capabilities[i]);
     }
 
     ZType *savedRet             = ctx->currentFuncRet;
@@ -239,9 +239,9 @@ void analyzeFunc(ZThreadSem *ctx, ZNode *curr) {
     ctx->currentFuncRet         = curr->resolved->func.ret;
     ctx->currentFunc            = curr;
 
-    analyzeBlock(ctx, curr->funcDef.body, false);
+    analyzeBlock(ctx, curr->decl.funcDef.body, false);
     if (!isVoid(ctx->currentFuncRet) &&
-        !satisfyReturn(ctx, curr->funcDef.body)) {
+        !satisfyReturn(ctx, curr->decl.funcDef.body)) {
         zlog(ctx->state, curr->tok, Z3042);
     }
 
@@ -474,7 +474,7 @@ static void analyzeForIn(ZThreadSem *ctx, ZNode *curr, ZType *inferred) {
 
         usize idx = 0;
         for (usize i = 0; i < veclen(table->funcDef); i++) {
-            if (strcmp(table->funcDef[i]->funcDef.name->str, "next") == 0) {
+            if (strcmp(table->funcDef[i]->decl.name->str, "next") == 0) {
                 idx = i;
                 break;
             }
@@ -499,10 +499,10 @@ static void analyzeForIn(ZThreadSem *ctx, ZNode *curr, ZType *inferred) {
         iterAddr->unary.operat  = makeTokenThread(ctx, TOK_REF, tok);
 
         ZNode *iterCall                     = makeNodeThread(ctx, NODE_MEMBER);
-        iterCall->memberAccess.object       = iterAddr;
-        iterCall->memberAccess.field        = makeTokenThread(ctx, TOK_IDENT, tok);
-        iterCall->memberAccess.field->str   = "next";
-        iterCall->memberAccess.mangled      = funcRef->funcDef.mangled;
+        iterCall->memberAccess.object     = iterAddr;
+        iterCall->memberAccess.field      = makeTokenThread(ctx, TOK_IDENT, tok);
+        iterCall->memberAccess.field->str = "next";
+        iterCall->memberAccess.mangled    = funcRef->decl.funcDef.mangled;
 
         call->call.callee       = iterCall;
         call->call.args         = NULL;
@@ -575,7 +575,7 @@ void analyzeStmt(ZThreadSem *ctx, ZNode *curr) {
 void analyzeBlock(ZThreadSem *ctx, ZNode *block, bool scoped) {
     if (scoped) beginScope(ctx, block);
 
-    ZNode **stmts       = block->block;
+    ZNode **stmts       = block->block.children;
     usize len           = veclen(stmts);
     ZAnnotation **anns  = block->annotations;
 
@@ -590,7 +590,7 @@ void analyzeBlock(ZThreadSem *ctx, ZNode *block, bool scoped) {
             stmts[i]->type == NODE_RETURN)) {
             zlog(ctx->state, stmts[i+1]->tok, Z304C);
 
-            vecsetlen(block->block, i);
+            vecsetlen(block->block.children, i);
 
             break;
         }

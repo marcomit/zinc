@@ -46,14 +46,13 @@ static ZNode *parseImpl(ZParser *parser, ZAnnotation **implAnnotations, bool pub
     ZNode *func                 = NULL;
 
     ZNode *block                = makenode(parser->allocator, NODE_IMPL);
-    block->impl.base            = type;
-    // block->impl.self            = NULL;
-    block->impl.funcs           = NULL;
-    block->impl.facets          = facets;
-    block->impl.generics        = generics;
-    block->impl.capabilities    = capabilities;
-    block->impl.pub             = public;
-    block->annotations          = implAnnotations;
+    block->decl.implDef.base         = type;
+    block->decl.implDef.funcs        = NULL;
+    block->decl.implDef.facets       = facets;
+    block->decl.generics             = generics;
+    block->decl.implDef.capabilities = capabilities;
+    block->decl.pub                  = public;
+    block->annotations               = implAnnotations;
 
     ZAnnotation **annotations   = NULL;
     parser->inImplBlock         = true;
@@ -76,10 +75,10 @@ static ZNode *parseImpl(ZParser *parser, ZAnnotation **implAnnotations, bool pub
         }
 
         for (usize i = 0; i < veclen(capabilities); i++) {
-            vecpush(func->funcDef.capabilities, capabilities[i]);
+            vecpush(func->decl.funcDef.capabilities, capabilities[i]);
             vecpush(func->resolved->func.capabilities, capabilities[i]->field.type);
         }
-        vecpush(block->impl.funcs, func);
+        vecpush(block->decl.implDef.funcs, func);
     } while (!check(parser, TOK_RBRACKET));
 
     parser->inImplBlock = false;
@@ -87,7 +86,7 @@ static ZNode *parseImpl(ZParser *parser, ZAnnotation **implAnnotations, bool pub
 
     setspan(parser, block, start);
 
-    usize len = veclen(block->impl.funcs);
+    usize len = veclen(block->decl.implDef.funcs);
 
     if (len == 0) return block;
 
@@ -99,20 +98,20 @@ static ZNode *parseImpl(ZParser *parser, ZAnnotation **implAnnotations, bool pub
     ZToken *typeNameTok = baseType->primitive.token;
 
     for (usize i = 0; i < len; i++) {
-        ZNode *f = block->impl.funcs[i];
+        ZNode *f = block->decl.implDef.funcs[i];
         char *mangled = NULL;
-        if (f->funcDef.receiver) {
-            mangled = manglerM(type, f->funcDef.name);
+        if (f->decl.funcDef.receiver) {
+            mangled = manglerM(type, f->decl.name);
 
         } else {
             mangled = mangler((const char *[]) {
                 typeNameTok->str,
-                f->funcDef.name->str,
+                f->decl.name->str,
                 NULL
             });
-            f->funcDef.base = type;
+            f->decl.funcDef.base = type;
         }
-        f->funcDef.mangled = mangled;
+        f->decl.funcDef.mangled = mangled;
     }
 
     return block;
@@ -279,7 +278,7 @@ ZNode *parseFuncDecl(ZParser *parser,
             ret->returnStmt.expr = expr;
             setspanfrom(parser, ret, expr);
             body = makenode(parser->allocator, NODE_BLOCK);
-            vecpush(body->block, ret);
+            vecpush(body->block.children, ret);
             setspan(parser, body, arrow);
         } else {
             zlog(parser->state, peek(parser), Z2024);
@@ -314,18 +313,18 @@ ZNode *parseFuncDecl(ZParser *parser,
         });
 
     ZNode *node                 = makenode(parser->allocator, NODE_FUNC);
-    node->tok                   = name;
-    node->resolved              = func;
-    node->funcDef.name          = name;
-    node->funcDef.args          = args;
-    node->funcDef.body          = body;
-    node->funcDef.pub           = public;
-    node->funcDef.generics      = generics;
-    node->funcDef.base          = NULL;
-    node->funcDef.receiver      = receiver;
-    node->funcDef.mangled       = mangled;
-    node->funcDef.annotations   = annotations;
-    node->funcDef.capabilities  = capabilities;
+    node->tok                       = name;
+    node->resolved                  = func;
+    node->decl.name                 = name;
+    node->decl.funcDef.args         = args;
+    node->decl.funcDef.body         = body;
+    node->decl.pub                  = public;
+    node->decl.generics             = generics;
+    node->decl.funcDef.base         = NULL;
+    node->decl.funcDef.receiver     = receiver;
+    node->decl.funcDef.mangled      = mangled;
+    node->annotations               = annotations;
+    node->decl.funcDef.capabilities = capabilities;
 
     return setspan(parser, node, start);
 }
@@ -348,11 +347,11 @@ ZNode *parseFacet(ZParser *parser, ZAnnotation **annotations, bool public) {
     expect(parser, TOK_LBRACKET);
 
     ZNode *facet                = makenode(parser->allocator, NODE_FACET);
-    facet->facet.pub            = public;
-    facet->facet.name           = start;
-    facet->facet.funcs          = NULL;
-    facet->facet.generics       = generics;
-    facet->annotations          = annotations;
+    facet->decl.pub            = public;
+    facet->decl.name           = start;
+    facet->decl.facetDef.funcs = NULL;
+    facet->decl.generics       = generics;
+    facet->annotations         = annotations;
 
     do {
         if (!check(parser, TOK_IDENT)) break;
@@ -369,21 +368,21 @@ ZNode *parseFacet(ZParser *parser, ZAnnotation **annotations, bool public) {
         field->resolved         = func;
         setspan(parser, field, name);
 
-        vecpush(facet->facet.funcs, field);
+        vecpush(facet->decl.facetDef.funcs, field);
     } while (!check(parser, TOK_RBRACKET));
 
     expect(parser, TOK_RBRACKET);
 
-    if (veclen(facet->facet.funcs) == 0) {
+    if (veclen(facet->decl.facetDef.funcs) == 0) {
         zlog(parser->state, start, Z203A);
     }
 
     ZType *type         = maketype(parser->allocator, Z_TYPE_FACET);
-    type->tok           = start;
-    type->facet.name    = start;
-    type->facet.funcs   = facet->facet.funcs;
-    facet->resolved     = type;
-    facet->tok          = start;
+    type->tok         = start;
+    type->facet.name  = start;
+    type->facet.funcs = facet->decl.facetDef.funcs;
+    facet->resolved   = type;
+    facet->tok        = start;
 
     return setspan(parser, facet, start);
 }
@@ -495,11 +494,11 @@ ZNode *parseTypedef(ZParser *parser, ZAnnotation **annotations, bool public) {
     ensure(type, "Invalid type");
 
     ZNode *node                 = makenode(parser->allocator, NODE_TYPEDEF);
-    node->typeDef.alias         = alias;
-    node->typeDef.type          = type;
-    node->typeDef.pub           = public;
-    node->annotations           = annotations;
-    node->tok                   = alias;
+    node->decl.name         = alias;
+    node->decl.typeDef.type = type;
+    node->decl.pub          = public;
+    node->annotations       = annotations;
+    node->tok               = alias;
     return setspan(parser, node, alias);
 }
 
@@ -524,11 +523,11 @@ ZNode *parseForeignBlock(ZParser *parser, ZAnnotation **annotations, bool public
 
     ZType *type             = NULL;
     ZNode *namespace        = makenode(parser->allocator, NODE_NAMESPACE);
-    namespace->tok          = lib;
-    namespace->block        = NULL;
-    namespace->pub          = public;
-    namespace->annotations  = annotations;
-    namespace->capabilities = capabilities;
+    namespace->tok                            = lib;
+    namespace->decl.name                      = lib;
+    namespace->decl.pub                       = public;
+    namespace->annotations                    = annotations;
+    namespace->decl.namespaceDef.capabilities = capabilities;
     ZNode *node             = NULL;
 
 
@@ -550,14 +549,14 @@ ZNode *parseForeignBlock(ZParser *parser, ZAnnotation **annotations, bool public
             for (usize i = 0; i < veclen(capabilities); i++)
                 vecpush(type->func.capabilities, capabilities[i]);
 
-        node                    = makenode(parser->allocator, NODE_FOREIGN);
-        node->foreignDecl.name  = name;
-        node->foreignDecl.pub   = public;
-        node->tok               = name;
-        node->resolved          = type;
+        node            = makenode(parser->allocator, NODE_FOREIGN);
+        node->decl.name = name;
+        node->decl.pub  = public;
+        node->tok       = name;
+        node->resolved  = type;
         setspan(parser, node, name);
 
-        vecpush(namespace->block, node);
+        vecpush(namespace->decl.namespaceDef.children, node);
     }
     expect(parser, TOK_RBRACKET);
 
@@ -575,11 +574,11 @@ ZNode *parseForeignInlineDecl(ZParser *parser, ZAnnotation **annotations, bool p
     guard(type);
 
     ZNode *node = makenode(parser->allocator, NODE_FOREIGN);
-    node->foreignDecl.name          = start;
-    node->foreignDecl.pub           = public;
-    node->annotations               = annotations;
-    node->tok                       = start;
-    node->resolved                  = type;
+    node->decl.name   = start;
+    node->decl.pub    = public;
+    node->annotations = annotations;
+    node->tok         = start;
+    node->resolved    = type;
     return setspan(parser, node, start);
 }
 
@@ -668,12 +667,12 @@ ZNode *parseEnumDecl(ZParser *parser,
     type->tok                   = start;
 
     ZNode *node                 = makenode(parser->allocator, NODE_ENUM);
-    node->enumDef.name          = start;
-    node->enumDef.pub           = public;
-    node->enumDef.fields        = type->enm.fields;
-    node->annotations           = annotations;
-    node->tok                   = node->enumDef.name;
-    node->resolved          = type;
+    node->decl.name           = start;
+    node->decl.pub            = public;
+    node->decl.enumDef.fields = type->enm.fields;
+    node->annotations         = annotations;
+    node->tok                 = node->decl.name;
+    node->resolved            = type;
 
     return setspan(parser, node, start);
 }
@@ -698,10 +697,10 @@ ZNode *parseStructDecl(ZParser *parser,
 
     ZNode *node                 = makenode(parser->allocator, NODE_STRUCT);
     node->tok                   = start;
-    node->structDef.fields      = type->strct.fields;
-    node->structDef.generics    = type->strct.generics;
-    node->structDef.ident       = start;
-    node->structDef.pub         = public;
+    node->decl.structDef.fields = type->strct.fields;
+    node->decl.generics         = type->strct.generics;
+    node->decl.name             = start;
+    node->decl.pub              = public;
     node->annotations           = annotations;
 
     return setspan(parser, node, start);
@@ -817,8 +816,8 @@ static ZNode *parseModule(ZParser *parser) {
 
         // Block of functions
         if (child->type == NODE_BLOCK) {
-            for (usize i = 0; i < veclen(child->block); i++) {
-                vecpush(root->module.root, child->block[i]);
+            for (usize i = 0; i < veclen(child->block.children); i++) {
+                vecpush(root->module.root, child->block.children[i]);
             }
         } else {
             vecpush(root->module.root, child);

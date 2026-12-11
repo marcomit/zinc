@@ -43,14 +43,14 @@ static void analyze                 (ZThreadSem *, ZNode *);
 static void analyzeFacet            (ZThreadSem *, ZNode *);
 
 static void addImportedFunc(ZThreadSem *parent, ZNode *func) {
-    if (func->funcDef.receiver) {
+    if (func->decl.funcDef.receiver) {
         ZFuncTable *dst = putOrInsertFuncTable(
-            parent, func->funcDef.receiver->field.type);
-        if (hashset_insert(&dst->seenReceiverFuncs, func->funcDef.name->str))
+            parent, func->decl.funcDef.receiver->field.type);
+        if (hashset_insert(&dst->seenReceiverFuncs, func->decl.name->str))
             vecpush(dst->funcDef, func);
-    } else if (func->funcDef.base) {
-        ZFuncTable *dst = putOrInsertFuncTable(parent, func->funcDef.base);
-        if (hashset_insert(&dst->seenStaticFuncs, func->funcDef.name->str))
+    } else if (func->decl.funcDef.base) {
+        ZFuncTable *dst = putOrInsertFuncTable(parent, func->decl.funcDef.base);
+        if (hashset_insert(&dst->seenStaticFuncs, func->decl.name->str))
             vecpush(dst->staticFuncDef, func);
     }
 }
@@ -122,10 +122,10 @@ static ZThreadSem *discoverGlobalScope(ZThreadSem *ctx, ZNode *root) {
         case NODE_FOREIGN: {
             ZSymType kind = node->resolved->kind == Z_TYPE_FUNCTION ? Z_SYM_FUNC : Z_SYM_VAR;
             ZSymbol *symbol   = makesymbol(ctx->allocator, kind);
-            symbol->name      = node->foreignDecl.name;
-            symbol->node      = node;
-            symbol->type      = node->resolved;
-            symbol->isPublic  = node->foreignDecl.pub;
+            symbol->name     = node->decl.name;
+            symbol->node     = node;
+            symbol->type     = node->resolved;
+            symbol->isPublic = node->decl.pub;
             putSymbol(ctx, symbol);
 
             break;
@@ -193,7 +193,7 @@ static void checkEmbedFieldConflicts(ZThreadSem *ctx, ZType *strct, ZToken *embe
     hashset_free(&fieldSeen);
 }
 void analyzeStruct(ZThreadSem *ctx, ZNode *structDef) {
-    ZNode **fields = structDef->structDef.fields;
+    ZNode **fields = structDef->decl.structDef.fields;
     usize len = veclen(fields);
 
     for (usize i = 0; i < len; i++) {
@@ -249,14 +249,14 @@ void analyzeEnum(ZThreadSem *ctx, ZNode *enumDef) {
         return;
     }
 
-    ZSymbol *sym = resolve(ctx, enumDef->enumDef.name);
+    ZSymbol *sym = resolve(ctx, enumDef->decl.name);
     if (!sym) {
-        zlog(ctx->state, enumDef->enumDef.name, Z3055);
+        zlog(ctx->state, enumDef->decl.name, Z3055);
         return;
     }
 
     if (sym->type->kind != Z_TYPE_ENUM) {
-        zlog(ctx->state, enumDef->enumDef.name, Z3056);
+        zlog(ctx->state, enumDef->decl.name, Z3056);
         return;
     }
 
@@ -291,8 +291,8 @@ void analyzeEnum(ZThreadSem *ctx, ZNode *enumDef) {
 }
 
 void analyzeNamespace(ZThreadSem *ctx, ZNode *node) {
-    for (usize i = 0; i < veclen(node->block); i++) {
-        ZNode *child = node->block[i];
+    for (usize i = 0; i < veclen(node->decl.namespaceDef.children); i++) {
+        ZNode *child = node->decl.namespaceDef.children[i];
         if (child->type == NODE_FOREIGN) {
             analyzeForeign(ctx, child);
         } else if (child->type == NODE_NAMESPACE) {
@@ -302,12 +302,12 @@ void analyzeNamespace(ZThreadSem *ctx, ZNode *node) {
 }
 
 void analyzeTypedef(ZThreadSem *ctx, ZNode *node) {
-    ZType *resolved = resolveTypeRef(ctx, node->typeDef.type);
+    ZType *resolved = resolveTypeRef(ctx, node->decl.typeDef.type);
     node->resolved = resolved;
 }
 
 static void analyzeFacet(ZThreadSem *ctx, ZNode *node) {
-    ZNode **funcs = node->facet.funcs;
+    ZNode **funcs = node->decl.facetDef.funcs;
     for (usize i = 0; i < veclen(funcs); i++) {
         ZType *resolved = resolveTypeRef(
             ctx, funcs[i]->resolved
@@ -347,8 +347,8 @@ static void analyze(ZThreadSem *ctx, ZNode *root) {
         case NODE_FACET:        analyzeFacet    (ctx, child);   break;
 
         case NODE_IMPL:
-            for (usize i = 0; i < veclen(child->impl.funcs); i++) {
-                analyzeFunc(ctx, child->impl.funcs[i]);
+            for (usize i = 0; i < veclen(child->decl.implDef.funcs); i++) {
+                analyzeFunc(ctx, child->decl.implDef.funcs[i]);
             }
             break;
 

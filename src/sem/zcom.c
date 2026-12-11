@@ -146,10 +146,10 @@ ZFuncTable *putOrInsertFuncTable(ZThreadSem *ctx, ZType *type) {
 }
 
 static void addStaticFunc(ZThreadSem *ctx, ZNode *func) {
-    ZType *base = func->funcDef.base;
+    ZType *base = func->decl.funcDef.base;
 
     ZFuncTable *cur = putOrInsertFuncTable(ctx, base);
-    char *name = func->funcDef.name->str;
+    char *name = func->decl.name->str;
     if (!hashset_insert(&cur->seenStaticFuncs, name)) {
         zlog(ctx->state, func->tok, Z0001, name);
         return;
@@ -159,7 +159,7 @@ static void addStaticFunc(ZThreadSem *ctx, ZNode *func) {
 }
 
 static void addReceiverFunc(ZThreadSem *ctx, ZNode *node) {
-    ZNode *receiver         = node->funcDef.receiver;
+    ZNode *receiver         = node->decl.funcDef.receiver;
 
     // if (!receiver->field.type) {
     //     zlog(ctx->state, node->tok, Z9041);
@@ -168,20 +168,20 @@ static void addReceiverFunc(ZThreadSem *ctx, ZNode *node) {
 
     ZFuncTable *table       = putOrInsertFuncTable(ctx, receiver->field.type);
 
-    if (!hashset_insert(&table->seenReceiverFuncs, node->funcDef.name->str)) {
-        ZLog *diag = zlog(ctx->state, node->funcDef.name, Z0002,
-                               stoken(node->funcDef.name));
+    if (!hashset_insert(&table->seenReceiverFuncs, node->decl.name->str)) {
+        ZLog *diag = zlog(ctx->state, node->decl.name, Z0002,
+                               stoken(node->decl.name));
         emitHint(diag, "rename '%s' or move it into a separate impl",
-                 stoken(node->funcDef.name));
+                 stoken(node->decl.name));
     }
     vecpush(table->funcDef, node);
 }
 
 static void putReceiverFunc(ZThreadSem *ctx, ZNode *node) {
-    if (!node->funcDef.receiver) {
+    if (!node->decl.funcDef.receiver) {
         zlog(ctx->state, node->tok, Z0003);
         return;
-    } else if (node->funcDef.base) {
+    } else if (node->decl.funcDef.base) {
         zlog(ctx->state, node->tok, Z0004);
         return;
     }
@@ -189,7 +189,7 @@ static void putReceiverFunc(ZThreadSem *ctx, ZNode *node) {
 }
 
 static void putStaticFunc(ZThreadSem *ctx, ZNode *node) {
-    ZType *baseType = node->funcDef.base;
+    ZType *baseType = node->decl.funcDef.base;
 
     if (baseType->kind != Z_TYPE_PRIMITIVE) {
         zlog(ctx->state, node->tok, Z0005);
@@ -199,7 +199,7 @@ static void putStaticFunc(ZThreadSem *ctx, ZNode *node) {
     if (!base) {
         zlog(ctx->state, node->tok, Z0007);
         return;
-    } else if (node->funcDef.receiver) {
+    } else if (node->decl.funcDef.receiver) {
         zlog(ctx->state, node->tok, Z0008);
         return;
     }
@@ -208,29 +208,29 @@ static void putStaticFunc(ZThreadSem *ctx, ZNode *node) {
 }
 
 void putFunc(ZThreadSem *ctx, ZNode *node) {
-    if (node->funcDef.receiver) {
-        if (node->funcDef.base) {
+    if (node->decl.funcDef.receiver) {
+        if (node->decl.funcDef.base) {
             zlog(ctx->state, node->tok, Z3002);
         }
 
         putReceiverFunc(ctx, node);
-        if (node->funcDef.pub) vecpush(ctx->exportedFuncs, node);
-    } else if (node->funcDef.base) {
+        if (node->decl.pub) vecpush(ctx->exportedFuncs, node);
+    } else if (node->decl.funcDef.base) {
         putStaticFunc(ctx, node);
-        if (node->funcDef.pub) vecpush(ctx->exportedFuncs, node);
+        if (node->decl.pub) vecpush(ctx->exportedFuncs, node);
     } else {
         ZSymbol *f = makeRawSymbol(
                 ctx->allocator,
                 Z_SYM_FUNC,
-                node->funcDef.name,
+                node->decl.name,
                 node->resolved,
                 node,
-                node->funcDef.pub);
+                node->decl.pub);
 
-        if (strcmp(node->funcDef.name->str, "main") == 0) {
+        if (strcmp(node->decl.name->str, "main") == 0) {
             ctx->semantic->main = f;
             if (isVoid(node->resolved->func.ret)) {
-                zlog(ctx->state, node->funcDef.name, Z3003);
+                zlog(ctx->state, node->decl.name, Z3003);
             }
         }
         putSymbol(ctx, f);
@@ -241,14 +241,14 @@ void putImpl(ZThreadSem *ctx, ZNode *node) {
     hashset_t seen = NULL;
     char **facetNames = NULL;
     hashset_t funcs = NULL;
-    usize funcLen = veclen(node->impl.funcs);
+    usize funcLen = veclen(node->decl.implDef.funcs);
 
     ZType *recv = NULL;
-    for (usize i = 0; veclen(node->impl.facets) && i < funcLen; i++) {
-        ZNode *f = node->impl.funcs[i];
-        ZNode *r = f->funcDef.receiver;
+    for (usize i = 0; veclen(node->decl.implDef.facets) && i < funcLen; i++) {
+        ZNode *f = node->decl.implDef.funcs[i];
+        ZNode *r = f->decl.funcDef.receiver;
         if (!r) {
-            zlog(ctx->state, f->tok, Z3061, stoken(f->funcDef.name));
+            zlog(ctx->state, f->tok, Z3061, stoken(f->decl.name));
             continue;
         }
         ZType *t = r->resolved;
@@ -263,12 +263,12 @@ void putImpl(ZThreadSem *ctx, ZNode *node) {
     }
 
     for (usize i = 0; i < funcLen; i++) {
-        ZNode *func = node->impl.funcs[i];
+        ZNode *func = node->decl.implDef.funcs[i];
         putFunc(ctx, func);
-        hashset_insert(&funcs, func->funcDef.name->str);
+        hashset_insert(&funcs, func->decl.name->str);
     }
 
-    ZType **facets = node->impl.facets;
+    ZType **facets = node->decl.implDef.facets;
     for (usize i = 0; i < veclen(facets); i++) {
         if (!facets[i]) continue;
         ZToken *facetRef = facets[i]->tok;
@@ -282,7 +282,7 @@ void putImpl(ZThreadSem *ctx, ZNode *node) {
             );
             continue;
         }
-        node->impl.facets[i] = facet;
+        node->decl.implDef.facets[i] = facet;
 
         usize facetFuncs = veclen(facet->facet.funcs);
         for (usize j = 0; j < facetFuncs; j++) {
@@ -296,7 +296,7 @@ void putImpl(ZThreadSem *ctx, ZNode *node) {
             if (!hashset_has(funcs, name)) {
                 zlog(ctx->state, facetRef,
                     Z304F,
-                    stype(facet), stype(node->impl.base), name
+                    stype(facet), stype(node->decl.implDef.base), name
                 );
             }
             vecpush(facetNames, name);
@@ -476,56 +476,56 @@ void putGeneric(ZThreadSem *ctx, ZType *type) {
 
 void putStruct(ZThreadSem *ctx, ZNode *node) {
     ZType *type             = maketype(ctx->allocator, Z_TYPE_STRUCT);
-    type->strct.name        = node->structDef.ident;
-    type->strct.fields      = node->structDef.fields;
-    type->strct.generics    = NULL;
-    type->annotations       = node->annotations;
-    type->tok               = node->tok;
-    node->resolved          = type;
+    type->strct.name     = node->decl.name;
+    type->strct.fields   = node->decl.structDef.fields;
+    type->strct.generics = NULL;
+    type->annotations    = node->annotations;
+    type->tok            = node->tok;
+    node->resolved       = type;
 
     putRawSymbol(ctx,
             Z_SYM_STRUCT,
-            node->structDef.ident,
+            node->decl.name,
             type,
             node,
-            node->structDef.pub
+            node->decl.pub
     );
 }
 
 void putEnum(ZThreadSem *ctx, ZNode *node) {
     /* enum integers can't hold payload. */
     if (node->resolved->enm.integer) {
-        for (usize i = 0; i < veclen(node->enumDef.fields); i++) {
+        for (usize i = 0; i < veclen(node->decl.enumDef.fields); i++) {
             // (node->enumDef.fields[i]->field.type);
         }
     }
     putRawSymbol(
         ctx,
         Z_SYM_ENUM,
-        node->enumDef.name,
+        node->decl.name,
         node->resolved,
         node,
-        node->enumDef.pub
+        node->decl.pub
     );
 }
 
 void putTypedef(ZThreadSem *ctx, ZNode *node) {
     putRawSymbol(ctx,
         Z_SYM_TYPEDEF,
-        node->typeDef.alias,
-        node->typeDef.type,
+        node->decl.name,
+        node->decl.typeDef.type,
         node,
-        node->typeDef.pub
+        node->decl.pub
     );
 }
 
 void putFacet(ZThreadSem *ctx, ZNode *node) {
     putRawSymbol(ctx,
         Z_SYM_FACET,
-        node->facet.name,
+        node->decl.name,
         node->resolved,
         node,
-        node->facet.pub
+        node->decl.pub
     );
 }
 
@@ -535,7 +535,7 @@ void putNamespace(ZThreadSem *ctx, ZNode *node) {
         node->tok,
         node->resolved,
         node,
-        node->pub
+        node->decl.pub
     );
 }
 

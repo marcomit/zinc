@@ -289,8 +289,8 @@ char *manglingIdent(ZNode *ident) {
 
     ZNode *ref = ident->identNode.ref;
     switch (ref->type) {
-    case NODE_FUNC:     return ref->funcDef.mangled;
-    case NODE_FOREIGN:  return ref->foreignDecl.name->str;
+    case NODE_FUNC:     return ref->decl.funcDef.mangled;
+    case NODE_FOREIGN:  return ref->decl.name->str;
     default:            return ident->tok->str;
     }
 }
@@ -1482,8 +1482,8 @@ static ZMIRValueRef genMemberAccessPtr(ZCodegen *ctx, ZNode *node) {
     if (!target && node->memberAccess.sym) target = node->memberAccess.sym->node;
     if (target) {
         char *key = NULL;
-        if (target->type == NODE_FUNC)          key = target->funcDef.mangled;
-        else if (target->type == NODE_FOREIGN)  key = stoken(target->foreignDecl.name);
+        if (target->type == NODE_FUNC)          key = target->decl.funcDef.mangled;
+        else if (target->type == NODE_FOREIGN)  key = stoken(target->decl.name);
         else if (node->memberAccess.sym)        key = stoken(node->memberAccess.sym->name);
 
         ZMIRValueRef val = key ? getZMIRValueRef(ctx, key) : NULL;
@@ -1802,8 +1802,8 @@ static ZMIRValueRef genCall(ZCodegen *ctx, ZNode *node) {
         if (!target) target = callee->memberAccess.sym->node;
 
         char *key = NULL;
-        if (target->type == NODE_FUNC)          key = target->funcDef.mangled;
-        else if (target->type == NODE_FOREIGN)  key = stoken(target->foreignDecl.name);
+        if (target->type == NODE_FUNC)          key = target->decl.funcDef.mangled;
+        else if (target->type == NODE_FOREIGN)  key = stoken(target->decl.name);
 
         if (!key) {
             zlog(ctx->state, callee->tok,
@@ -2317,7 +2317,7 @@ static ZMIRValueRef genCompoundOperator(ZCodegen *ctx, ZNode *root) {
 static ZMIRValueRef genBinary(ZCodegen *ctx, ZNode *root) {
     if (root->binary.overload) {
         ZNode *fn = root->binary.overload;
-        ZMIRValueRef func = getZMIRValueRef(ctx, fn->funcDef.mangled);
+        ZMIRValueRef func = getZMIRValueRef(ctx, fn->decl.funcDef.mangled);
         if (!func) return NULL;
         ZMIRTypeRef funcType = ZMIRGlobalGetValueType(func);
         ZMIRValueRef *args = NULL;
@@ -3117,7 +3117,7 @@ static ZMIRValueRef genAnonFunc(ZCodegen *ctx, ZNode *node) {
     ZMIRTypeRef funcTypeRef = ZMIRFunctionType(
         returnTypeRef, arguments, len, false);
 
-    ZMIRValueRef func = ZMIRAddFunction(ctx->mod, node->funcDef.mangled, funcTypeRef);
+    ZMIRValueRef func = ZMIRAddFunction(ctx->mod, node->decl.funcDef.mangled, funcTypeRef);
     ZMIRSetLinkage(func, ZMIRInternalLinkage);
 
     ZMIRBasicBlockRef savedBlock   = ZMIRGetInsertBlock(ctx->builder);
@@ -3131,11 +3131,11 @@ static ZMIRValueRef genAnonFunc(ZCodegen *ctx, ZNode *node) {
     ZMIRBasicBlockRef entry = makeblock(ctx, "entry");
     ZMIRPositionBuilderAtEnd(ctx->builder, entry);
 
-    addFuncArgs(ctx, func, node->funcDef.capabilities, 0, true);
-    addFuncArgs(ctx, func, node->funcDef.args, capParams, false);
+    addFuncArgs(ctx, func, node->decl.funcDef.capabilities, 0, true);
+    addFuncArgs(ctx, func, node->decl.funcDef.args, capParams, false);
 
-    genFuncVars(ctx, node->funcDef.body);
-    genBlock(ctx, node->funcDef.body);
+    genFuncVars(ctx, node->decl.funcDef.body);
+    genBlock(ctx, node->decl.funcDef.body);
 
     genChainDefer(ctx, ctx->scope->parent);
 
@@ -3157,8 +3157,8 @@ static ZMIRValueRef genAnonFunc(ZCodegen *ctx, ZNode *node) {
 static ZMIRValueRef genBlockExpr(ZCodegen *ctx, ZNode *node) {
     ZMIRValueRef value = NULL;
     beginScope(Z_SCOPE_BLOCK, ctx);
-    for (usize i = 0; i < veclen(node->block); i++) {
-        ZNode *stmt = node->block[i];
+    for (usize i = 0; i < veclen(node->block.children); i++) {
+        ZNode *stmt = node->block.children[i];
         if (stmt->type == NODE_BREAK && stmt->breakStmt.expr) {
             value = genExpr(ctx, stmt->breakStmt.expr);
             break;
@@ -3506,7 +3506,7 @@ static ZMIRValueRef genForeign(ZCodegen *ctx, ZNode *node) {
         node->resolved->func.variadic
     );
 
-    char *name = stoken(node->foreignDecl.name);
+    char *name = stoken(node->decl.name);
     ZMIRValueRef func = ZMIRGetNamedFunction(ctx->mod, name);
     if (!func) {
         func = ZMIRAddFunction(ctx->mod, name, funcType);
@@ -3878,8 +3878,8 @@ static void genForIn(ZCodegen *ctx, ZNode *node) {
 }
 
 static void genBlock(ZCodegen *ctx, ZNode *block) {
-    for (usize i = 0; i < veclen(block->block); i++) {
-        genStmt(ctx, block->block[i]);
+    for (usize i = 0; i < veclen(block->block.children); i++) {
+        genStmt(ctx, block->block.children[i]);
     }
 }
 
@@ -4437,8 +4437,8 @@ static void genFuncVars(ZCodegen *ctx, ZNode *node) {
         genFuncVars(ctx, node->binary.right);
         break;
     case NODE_BLOCK:
-        for (usize i = 0; i < veclen(node->block); i++) {
-            genFuncVars(ctx, node->block[i]);
+        for (usize i = 0; i < veclen(node->block.children); i++) {
+            genFuncVars(ctx, node->block.children[i]);
         }
         break;
     case NODE_MATCH_ARM:
@@ -4513,11 +4513,11 @@ static usize addFuncArgs(ZCodegen *ctx,
 
 static void genFuncAttrs(ZCodegen *ctx, ZNode *f, ZMIRValueRef func) {
     (void)ctx; (void)f; (void)func;
-    ZAnnotation **annotations = f->funcDef.annotations;
+    ZAnnotation **annotations = f->annotations;
 
     ZAnnotation *export = query(annotations, "export");
 
-    if (strcmp(f->funcDef.mangled, "main") == 0 || export) {
+    if (strcmp(f->decl.funcDef.mangled, "main") == 0 || export) {
         ZMIRSetLinkage(func, ZMIRExternalLinkage);
     } else {
         ZMIRSetLinkage(func, ZMIRWeakODRLinkage);
@@ -4544,32 +4544,32 @@ static ZMIRValueRef genFunc(ZCodegen *ctx, ZNode *f) {
     ZMIRTypeRef ret = genType(ctx, f->resolved->func.ret);
     ZMIRTypeRef *args = NULL;
 
-    ZAnnotation *export = query(f->funcDef.annotations, "export");
+    ZAnnotation *export = query(f->annotations, "export");
     if (export) {
-        f->funcDef.mangled = stoken(annArg(export, 0)->tok);
+        f->decl.funcDef.mangled = stoken(annArg(export, 0)->tok);
     }
-    if (!f->funcDef.mangled) {
-        f->funcDef.mangled = mangler((const char *[]) {
-            (char *)tokfilename(ctx->state, f->funcDef.name),
-            f->funcDef.name->str,
+    if (!f->decl.funcDef.mangled) {
+        f->decl.funcDef.mangled = mangler((const char *[]) {
+            (char *)tokfilename(ctx->state, f->decl.name),
+            f->decl.name->str,
             NULL
         });
     }
 
-    if (f->funcDef.receiver) {
-        ZMIRTypeRef receiverType = genType(ctx, f->funcDef.receiver->resolved);
+    if (f->decl.funcDef.receiver) {
+        ZMIRTypeRef receiverType = genType(ctx, f->decl.funcDef.receiver->resolved);
         vecpush(args, receiverType);
     }
 
-    for (usize i = 0; i < veclen(f->funcDef.capabilities); i++) {
-        ZType *capType = f->funcDef.capabilities[i]->field.type;
+    for (usize i = 0; i < veclen(f->decl.funcDef.capabilities); i++) {
+        ZType *capType = f->decl.funcDef.capabilities[i]->field.type;
         if (!isRuntimeParam(ctx->state, capType)) continue;
         ZMIRTypeRef refType = genType(ctx, capType);
         vecpush(args, refType);
     }
 
-    for (usize i = 0; i < veclen(f->funcDef.args); i++) {
-        ZType *at = f->funcDef.args[i]->field.type;
+    for (usize i = 0; i < veclen(f->decl.funcDef.args); i++) {
+        ZType *at = f->decl.funcDef.args[i]->field.type;
         if (!isRuntimeParam(ctx->state, at)) continue;
         ZMIRTypeRef arg = genType(ctx, at);
         if (at->kind == Z_TYPE_FUNCTION)
@@ -4578,16 +4578,16 @@ static ZMIRValueRef genFunc(ZCodegen *ctx, ZNode *f) {
     }
 
     ZMIRTypeRef funcType    = ZMIRFunctionType(ret, args, veclen(args), false);
-    ZMIRValueRef func       = ZMIRGetNamedFunction(ctx->mod, f->funcDef.mangled);
+    ZMIRValueRef func       = ZMIRGetNamedFunction(ctx->mod, f->decl.funcDef.mangled);
     if (!func) {
-        func = ZMIRAddFunction(ctx->mod, f->funcDef.mangled, funcType);
+        func = ZMIRAddFunction(ctx->mod, f->decl.funcDef.mangled, funcType);
     }
     ctx->currentFunc        = func;
     ctx->currentFuncNode    = f;
 
     genFuncAttrs(ctx, f, func);
 
-    putZMIRValueRef(ctx, f->funcDef.mangled, func);
+    putZMIRValueRef(ctx, f->decl.funcDef.mangled, func);
     beginScope(Z_SCOPE_FUNC, ctx);
     ZMIRBasicBlockRef entry = makeblock(ctx, "entry");
     ZMIRPositionBuilderAtEnd(ctx->builder, entry);
@@ -4596,9 +4596,9 @@ static ZMIRValueRef genFunc(ZCodegen *ctx, ZNode *f) {
      * The receiver (if present) occupies param index 0, so regular args
      * start at offset 1. */
     usize paramOffset = 0;
-    if (f->funcDef.receiver) {
-        char *name = f->funcDef.receiver->field.identifier->str;
-        ZMIRTypeRef recType = genType(ctx, f->funcDef.receiver->resolved);
+    if (f->decl.funcDef.receiver) {
+        char *name = f->decl.funcDef.receiver->field.identifier->str;
+        ZMIRTypeRef recType = genType(ctx, f->decl.funcDef.receiver->resolved);
         ZMIRValueRef slot = ZMIRBuildAlloca(ctx->builder, recType, name);
         ZMIRBuildStore(ctx->builder, ZMIRGetParam(func, 0), slot);
         putZMIRValueRef(ctx, name, slot);
@@ -4606,19 +4606,19 @@ static ZMIRValueRef genFunc(ZCodegen *ctx, ZNode *f) {
     }
 
     usize capParams = addFuncArgs(
-        ctx, func, f->funcDef.capabilities, paramOffset, true
+        ctx, func, f->decl.funcDef.capabilities, paramOffset, true
     );
     addFuncArgs(
         ctx, func,
-        f->funcDef.args,
+        f->decl.funcDef.args,
         paramOffset + capParams,
         false
     );
 
     /* All variable declarations are declared at the start of the function. */
-    genFuncVars(ctx, f->funcDef.body);
+    genFuncVars(ctx, f->decl.funcDef.body);
 
-    genBlock(ctx, f->funcDef.body);
+    genBlock(ctx, f->decl.funcDef.body);
 
     genChainDefer(ctx, ctx->scope->parent);
 
@@ -4650,34 +4650,34 @@ static inline ZNode **moduleBody(ZNode *node) {
 }
 
 static void genNamespace(ZCodegen *ctx, ZNode *node) {
-    for (usize i = 0; i < veclen(node->block); i++) {
-        compile(ctx, node->block[i]);
+    for (usize i = 0; i < veclen(node->decl.namespaceDef.children); i++) {
+        compile(ctx, node->decl.namespaceDef.children[i]);
     }
 }
 
 static void genImpl(ZCodegen *ctx, ZNode *root) {
-    usize len = veclen(root->impl.funcs);
+    usize len = veclen(root->decl.implDef.funcs);
     ZMIRValueRef *ptrs = aalloc(
         get_allocator(ctx), sizeof(ZMIRValueRef) * len
     );
     for (usize i = 0; i < len; i++) {
-        ptrs[i] = genFunc(ctx, root->impl.funcs[i]);
+        ptrs[i] = genFunc(ctx, root->decl.implDef.funcs[i]);
 
     }
 }
 
 static void genFacetVtable(ZCodegen *ctx, ZNode *root, ZMIRValueRef *ptrs) {
     ZType *recv = NULL;
-    for (usize k = 0; k < veclen(root->impl.funcs); k++) {
-        if (root->impl.funcs[k]->funcDef.receiver) {
-            recv = root->impl.funcs[k]->funcDef.receiver->resolved;
+    for (usize k = 0; k < veclen(root->decl.implDef.funcs); k++) {
+        if (root->decl.implDef.funcs[k]->decl.funcDef.receiver) {
+            recv = root->decl.implDef.funcs[k]->decl.funcDef.receiver->resolved;
             break;
         }
     }
     if (!recv) return;
 
-    for (usize i = 0; i < veclen(root->impl.facets); i++) {
-        ZType *facet = root->impl.facets[i];
+    for (usize i = 0; i < veclen(root->decl.implDef.facets); i++) {
+        ZType *facet = root->decl.implDef.facets[i];
 
         if (!facet || facet->kind != Z_TYPE_FACET) {
             zlog(ctx->state, facet->tok, Z304D, stype(facet));
@@ -4694,8 +4694,8 @@ static void genFacetVtable(ZCodegen *ctx, ZNode *root, ZMIRValueRef *ptrs) {
             ZToken *fname = facetFuncs[j]->field.identifier;
             ZMIRValueRef fn = NULL;
 
-            for (usize k = 0; k < veclen(root->impl.funcs); k++) {
-                if (tokeneq(fname, root->impl.funcs[k]->funcDef.name)) {
+            for (usize k = 0; k < veclen(root->decl.implDef.funcs); k++) {
+                if (tokeneq(fname, root->decl.implDef.funcs[k]->decl.name)) {
                     fn = ptrs[k];
                     break;
                 }
@@ -4725,8 +4725,8 @@ static void genImportedGlobals(ZCodegen *ctx, ZNode *node) {
         genGlobalVar(ctx, node);
         break;
     case NODE_NAMESPACE:
-        for (usize i = 0; i < veclen(node->block); i++)
-            genImportedGlobals(ctx, node->block[i]);
+        for (usize i = 0; i < veclen(node->decl.namespaceDef.children); i++)
+            genImportedGlobals(ctx, node->decl.namespaceDef.children[i]);
         break;
     case NODE_MODULE: {
         const char *module_name = zfile_name(node->module.file);
@@ -4792,8 +4792,8 @@ static ZMIRValueRef genForwardDecl(ZCodegen *ctx, ZNode *node) {
         break;
     }
     case NODE_NAMESPACE:
-        for (usize i = 0; i < veclen(node->block); i++)
-            genForwardDecl(ctx, node->block[i]);
+        for (usize i = 0; i < veclen(node->decl.namespaceDef.children); i++)
+            genForwardDecl(ctx, node->decl.namespaceDef.children[i]);
         break;
     case NODE_VAR_DECL: {
         ZVarDestructPattern *pat = node->varDecl.pattern;
@@ -4809,7 +4809,7 @@ static ZMIRValueRef genForwardDecl(ZCodegen *ctx, ZNode *node) {
         break;
     }
     case NODE_IMPL: {
-        ZNode **funcs = node->impl.funcs;
+        ZNode **funcs = node->decl.implDef.funcs;
         ZMIRValueRef *ptrs = aalloc(
             get_allocator(ctx),
             sizeof(ZMIRValueRef) * veclen(funcs)
@@ -4823,7 +4823,7 @@ static ZMIRValueRef genForwardDecl(ZCodegen *ctx, ZNode *node) {
     }
     case NODE_FOREIGN: {
         if (node->resolved->kind != Z_TYPE_FUNCTION) {
-            char *name = stoken(node->foreignDecl.name);
+            char *name = stoken(node->decl.name);
             ZMIRValueRef global = ZMIRGetNamedGlobal(ctx->mod, name);
             if (!global) {
                 global = ZMIRAddGlobal(ctx->mod,
@@ -4836,39 +4836,39 @@ static ZMIRValueRef genForwardDecl(ZCodegen *ctx, ZNode *node) {
         return genForeign(ctx, node);
     }
     case NODE_FUNC: {
-        ZAnnotation *export = annArg(query(node->funcDef.annotations, "export"), 0);
+        ZAnnotation *export = annArg(query(node->annotations, "export"), 0);
         if (export) {
-            node->funcDef.mangled = stoken(export->tok);
-        } else if (!node->funcDef.mangled) {
-            node->funcDef.mangled = mangler((const char *[]) {
-                (char *)tokfilename(ctx->state, node->funcDef.name),
-                node->funcDef.name->str,
+            node->decl.funcDef.mangled = stoken(export->tok);
+        } else if (!node->decl.funcDef.mangled) {
+            node->decl.funcDef.mangled = mangler((const char *[]) {
+                (char *)tokfilename(ctx->state, node->decl.name),
+                node->decl.name->str,
                 NULL
             });
         }
 
-        ZMIRValueRef existing = ZMIRGetNamedFunction(ctx->mod, node->funcDef.mangled);
+        ZMIRValueRef existing = ZMIRGetNamedFunction(ctx->mod, node->decl.funcDef.mangled);
         if (existing) {
-            putZMIRValueRef(ctx, node->funcDef.mangled, existing);
+            putZMIRValueRef(ctx, node->decl.funcDef.mangled, existing);
             return existing;
         }
 
         ZMIRTypeRef ret      = genType(ctx, node->resolved->func.ret);
         ZMIRTypeRef *args    = NULL;
 
-        if (node->funcDef.receiver) {
-            vecpush(args, genType(ctx, node->funcDef.receiver->resolved));
+        if (node->decl.funcDef.receiver) {
+            vecpush(args, genType(ctx, node->decl.funcDef.receiver->resolved));
         }
         /* Must drop the same parameters as genFunc, otherwise the declaration
          * and the definition of the same function disagree on the signature
          * and every call built from this type has the wrong argument count. */
-        for (usize i = 0; i < veclen(node->funcDef.capabilities); i++) {
-            ZType *capType = node->funcDef.capabilities[i]->field.type;
+        for (usize i = 0; i < veclen(node->decl.funcDef.capabilities); i++) {
+            ZType *capType = node->decl.funcDef.capabilities[i]->field.type;
             if (!isRuntimeParam(ctx->state, capType)) continue;
             vecpush(args, genType(ctx, capType));
         }
-        for (usize i = 0; i < veclen(node->funcDef.args); i++) {
-            ZType *at = node->funcDef.args[i]->field.type;
+        for (usize i = 0; i < veclen(node->decl.funcDef.args); i++) {
+            ZType *at = node->decl.funcDef.args[i]->field.type;
             if (!isRuntimeParam(ctx->state, at)) continue;
             ZMIRTypeRef arg = genType(ctx, at);
             if (at->kind == Z_TYPE_FUNCTION)
@@ -4877,8 +4877,8 @@ static ZMIRValueRef genForwardDecl(ZCodegen *ctx, ZNode *node) {
         }
 
         ZMIRTypeRef funcType = ZMIRFunctionType(ret, args, veclen(args), false);
-        ZMIRValueRef decl    = ZMIRAddFunction(ctx->mod, node->funcDef.mangled, funcType);
-        putZMIRValueRef(ctx, node->funcDef.mangled, decl);
+        ZMIRValueRef decl    = ZMIRAddFunction(ctx->mod, node->decl.funcDef.mangled, funcType);
+        putZMIRValueRef(ctx, node->decl.funcDef.mangled, decl);
 
         return decl;
         break;

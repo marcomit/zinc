@@ -258,7 +258,7 @@ ZNode *parseBlockOrInline(ZParser *parser, bool wrap) {
         if (!wrap) return expr;
         ZNode *body = makenode(parser->allocator, NODE_BLOCK);
         body->tok = start;
-        vecpush(body->block, expr);
+        vecpush(body->block.children, expr);
         return setspan(parser, body, start);
     } else if (check(parser, TOK_LBRACKET) || check(parser, TOK_HASHTAG)) {
         return parseBlock(parser);
@@ -283,7 +283,7 @@ ZNode *parseBlock(ZParser *parser) {
     ZNode *stmt         = NULL;
     do {
         stmt = parseStmt(parser);
-        if (stmt) vecpush(block->block, stmt);
+        if (stmt) vecpush(block->block.children, stmt);
         if (check(parser, TOK_RBRACKET)) break;
     } while (stmt);
 
@@ -354,9 +354,9 @@ static ZNode *parseIfBlock(ZParser *parser) {
     if (!node) return NULL;
 
     ZNode *block = makenode(parser->allocator, NODE_BLOCK);
-    block->block = NULL;
+    block->block.children = NULL;
 
-    vecpush(block->block, node);
+    vecpush(block->block.children, node);
 
     return setspan(parser, block, start);
 }
