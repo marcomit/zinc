@@ -186,7 +186,7 @@ static ZMIRValueRef genTypeInfoNodes(ZLLVMGenTypeInfo *ctx, ZMIRTypeRef sliceT, 
 
     for (usize i = 0; i < veclen(nodes); i++) {
         ZMIRValueRef field = genTypeInfoField(
-            ctx, nodes[i]->funcDef.name, nodes[i]->resolved
+            ctx, nodes[i]->decl.name, nodes[i]->resolved
         );
         vecpush(elems, field);
     }

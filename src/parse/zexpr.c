@@ -1030,8 +1030,8 @@ ZNode *parseAnonFunc(ZParser *parser) {
         setspanfrom(parser, ret, expr);
 
         body = makenode(parser->allocator, NODE_BLOCK);
-        body->block = NULL;
-        vecpush(body->block, ret);
+        body->block.children = NULL;
+        vecpush(body->block.children, ret);
         setspan(parser, body, arrow);
     } else if (check(parser, TOK_LBRACKET) && !parser->noStructLit) {
         body = tryParse(parser, parseBlock(parser));
@@ -1040,18 +1040,18 @@ ZNode *parseAnonFunc(ZParser *parser) {
     if (!body) return NULL;
 
     ZNode *func = NULL;
-    func                        = makenode(parser->allocator, NODE_FUNC);
-    func->funcDef.args          = args;
-    func->funcDef.generics      = generics;
-    func->funcDef.capabilities  = capabilities;
-    func->funcDef.pub           = false;
-    func->funcDef.annotations   = NULL;
-    func->funcDef.receiver      = NULL;
-    func->funcDef.base          = NULL;
-    func->funcDef.name          = NULL;
-    func->funcDef.body          = body;
-    func->funcDef.mangled       = NULL;
-    func->tok                   = start;
+    func                            = makenode(parser->allocator, NODE_FUNC);
+    func->decl.funcDef.args         = args;
+    func->decl.generics             = generics;
+    func->decl.funcDef.capabilities = capabilities;
+    func->decl.pub                  = false;
+    func->annotations               = NULL;
+    func->decl.funcDef.receiver     = NULL;
+    func->decl.funcDef.base         = NULL;
+    func->decl.name                 = NULL;
+    func->decl.funcDef.body         = body;
+    func->decl.funcDef.mangled      = NULL;
+    func->tok                       = start;
 
     ZType *funcType             = maketype(parser->allocator, Z_TYPE_FUNCTION);
     funcType->func.ret          = type;

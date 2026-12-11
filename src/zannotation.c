@@ -171,8 +171,8 @@ void analyzeAnnotations(ZState *state, ZNode *node) {
 
         /* Methods carry their own annotations and are never visited by the
          * top-level walk in discoverGlobalScope. */
-        for (usize i = 0; i < veclen(node->impl.funcs); i++) {
-            analyzeAnnotations(state, node->impl.funcs[i]);
+        for (usize i = 0; i < veclen(node->decl.implDef.funcs); i++) {
+            analyzeAnnotations(state, node->decl.implDef.funcs[i]);
         }
         break;
     case NODE_FACET:

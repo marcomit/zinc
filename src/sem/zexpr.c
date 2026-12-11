@@ -191,7 +191,7 @@ static ZType *resolvePrimitiveRef(ZThreadSem *ctx, ZType *type, ZType ***seen) {
     if (sym->kind == Z_SYM_TYPEDEF) {
         if (sym->node->resolved) return sym->node->resolved;
         vecpush(*seen, type);
-        ZType *res = _resolveTypeRef(ctx, sym->node->typeDef.type, seen);
+        ZType *res = _resolveTypeRef(ctx, sym->node->decl.typeDef.type, seen);
         vecpop(*seen);
         return res;
     }
@@ -304,8 +304,8 @@ static ZNode *resolveStaticFuncTable(ZThreadSem *ctx,
     ZNode *node     = NULL;
     for (usize i = 0; i < veclen(staticFuncs) && !node; i++) {
         ZNode *func = staticFuncs[i];
-        if (funcTableBaseMatches(ctx, func->funcDef.base, base) &&
-            tokeneq(func->funcDef.name, prop)) {
+        if (funcTableBaseMatches(ctx, func->decl.funcDef.base, base) &&
+            tokeneq(func->decl.name, prop)) {
             node    = func;
         }
     }
@@ -357,7 +357,7 @@ static bool funcTableBaseMatches(ZThreadSem *ctx, ZType *tableBase, ZType *obj) 
             if (sym->kind == Z_SYM_TYPEDEF && sym->node) {
                 resolved = sym->node->resolved
                     ? sym->node->resolved
-                    : sym->node->typeDef.type;
+                    : sym->node->decl.typeDef.type;
             }
             if (resolved && typesEqual(resolved, obj)) return true;
         }
@@ -418,7 +418,7 @@ static ZNode *resolveFuncCallEmbedded(ZThreadSem *ctx,
     if (funcs) {
         for (usize i = 0; i < veclen(funcs->funcDef); i++) {
             ZNode *f = funcs->funcDef[i];
-            if (tokeneq(f->funcDef.name, prop)) {
+            if (tokeneq(f->decl.name, prop)) {
                 if (ptr) {
                     zlog(ctx->state, prop, Z00A3, stype(ptr->resolved));
                 }
@@ -428,8 +428,8 @@ static ZNode *resolveFuncCallEmbedded(ZThreadSem *ctx,
     }
 
     if (ptr) {
-        curr->memberAccess.mangled  = ptr->funcDef.mangled;
-        curr->memberAccess.method   = ptr;
+        curr->memberAccess.mangled = ptr->decl.funcDef.mangled;
+        curr->memberAccess.method  = ptr;
     }
     return ptr;
 }
@@ -542,7 +542,7 @@ static ZType *resolveFuncCall(ZThreadSem *ctx, ZNode *curr, ZType *inferred) {
              * return type. */
             ZType *rawRet = sym->type->func.ret;
             if (sym->node->type == NODE_FUNC) {
-                callee->identNode.mangled = sym->node->funcDef.mangled;
+                callee->identNode.mangled = sym->node->decl.funcDef.mangled;
                 rawRet = sym->type->func.ret;
             }
 
@@ -762,11 +762,11 @@ static ZType *resolveIdentByScope(ZThreadSem *ctx, ZScope *scope, ZNode *node) {
     node->identNode.li  = getLangItemType(sym->node);
 
     if (sym->node->type == NODE_FUNC) {
-        node->identNode.mangled = sym->node->funcDef.mangled;
+        node->identNode.mangled = sym->node->decl.funcDef.mangled;
         ZNode *fn = sym->node;
-        if (fn->funcDef.receiver) {
+        if (fn->decl.funcDef.receiver) {
             zlog(ctx->state, tok, Z3013, tok->str);
-        } else if (veclen(fn->funcDef.capabilities) > 0) {
+        } else if (veclen(fn->decl.funcDef.capabilities) > 0) {
             zlog(ctx->state, tok, Z3015, tok->str);
         }
     }
@@ -1109,8 +1109,8 @@ static ZType *resolveIf(ZThreadSem *ctx, ZNode *node, ZType *inferred) {
 static ZType *resolveBlock(ZThreadSem *ctx, ZNode *block, ZType *inferred) {
     ZType *breakType = NULL;
     beginScope(ctx, block);
-    for (usize i = 0; i < veclen(block->block); i++) {
-        ZNode *stmt = block->block[i];
+    for (usize i = 0; i < veclen(block->block.children); i++) {
+        ZNode *stmt = block->block.children[i];
         if (stmt->type == NODE_BREAK || stmt->type == NODE_IF) {
             breakType = resolveType(ctx, stmt, inferred);
         } else {
@@ -1139,8 +1139,8 @@ static ZType *resolveAnonFunc(ZThreadSem *ctx, ZNode *curr, ZType *inferred) {
         }
         curr->resolved = inferred;
 
-        for (usize i = 0; i < veclen(curr->funcDef.args); i++) {
-            curr->funcDef.args[i]->resolved = inferred->func.args[i];
+        for (usize i = 0; i < veclen(curr->decl.funcDef.args); i++) {
+            curr->decl.funcDef.args[i]->resolved = inferred->func.args[i];
         }
     } else {
         curr->resolved->func.ret = resolveTypeRef(ctx, curr->resolved->func.ret);
@@ -1154,9 +1154,9 @@ static ZType *resolveAnonFunc(ZThreadSem *ctx, ZNode *curr, ZType *inferred) {
     ZTokenPosition pos = zfile_getpos(f, curr->tok->offset);
     snprintf(loc, sizeof(loc), "%u_%u", pos.row, pos.col);
 
-    curr->funcDef.mangled = manglerA((const char *[]){
+    curr->decl.funcDef.mangled = manglerA((const char *[]){
         tokfilename(ctx->state, curr->tok),
-        ctx->currentFunc->funcDef.mangled,
+        ctx->currentFunc->decl.funcDef.mangled,
         loc,
         NULL
     });
@@ -1170,19 +1170,19 @@ static ZType *resolveAnonFunc(ZThreadSem *ctx, ZNode *curr, ZType *inferred) {
 
     analyzeFuncArgs(ctx,
         curr->resolved->func.capabilities,
-        curr->funcDef.capabilities,
+        curr->decl.funcDef.capabilities,
         inferred ? inferred->func.capabilities : NULL
     );
 
-    for (usize i = 0; i < veclen(curr->funcDef.capabilities); i++)
-        putCapability(ctx, curr->funcDef.capabilities[i]);
+    for (usize i = 0; i < veclen(curr->decl.funcDef.capabilities); i++)
+        putCapability(ctx, curr->decl.funcDef.capabilities[i]);
 
     analyzeFuncArgs(ctx,
         curr->resolved->func.args,
-        curr->funcDef.args,
+        curr->decl.funcDef.args,
         inferred ? inferred->func.args : NULL
     );
-    analyzeBlock(ctx, curr->funcDef.body, false);
+    analyzeBlock(ctx, curr->decl.funcDef.body, false);
     endScope(ctx);
 
     ctx->current            = saved;
@@ -1554,7 +1554,7 @@ static void listStatic(ZThreadSem *ctx, ZType *type, ZMemberFn fn, void *ud) {
     if (table) for (usize i = 0; i < veclen(table->staticFuncDef); i++) {
         ZNode *funcDef = table->staticFuncDef[i];
         fn(
-            stoken(funcDef->funcDef.name),
+            stoken(funcDef->decl.name),
             funcDef->resolved,
             funcDef,
             Z_LSP_METHOD,
@@ -1589,10 +1589,10 @@ static void listScope(ZScope *scope, ZMemberFn fn, void *ud) {
 }
 
 static void listForeign(ZNode *node, ZMemberFn fn, void *ud) {
-    for (usize i = 0; i < veclen(node->block); i++) {
-        ZNode *foreign = node->block[i];
+    for (usize i = 0; i < veclen(node->decl.namespaceDef.children); i++) {
+        ZNode *foreign = node->decl.namespaceDef.children[i];
         fn(
-            stoken(foreign->foreignDecl.name),
+            stoken(foreign->decl.name),
             foreign->resolved,
             foreign,
             Z_LSP_FUNCTION,
@@ -1605,7 +1605,7 @@ static void dispatchFuncTable(ZFuncTable *table, ZMemberFn fn, void *ud) {
     if (table) for (usize i = 0; i < veclen(table->funcDef); i++) {
         ZNode *f = table->funcDef[i];
         fn(
-            stoken(f->funcDef.name),
+            stoken(f->decl.name),
             f->resolved,
             f,
             Z_LSP_METHOD,
@@ -1782,9 +1782,9 @@ static ZType *resolveMemberAccess(ZThreadSem *ctx, ZNode *curr, ZType *inferred)
         case Z_SYM_TYPEDEF:
             return resolveTypeStatic(ctx, curr, objSym->type, field);
         case Z_SYM_FOREIGN: {
-            ZNode **funcs = objSym->node->block;
+            ZNode **funcs = objSym->node->decl.namespaceDef.children;
             for (usize i = 0; i < veclen(funcs); i++) {
-                if (tokeneq(funcs[i]->foreignDecl.name, field)) {
+                if (tokeneq(funcs[i]->decl.name, field)) {
                     curr->memberAccess.func = funcs[i];
                     return funcs[i]->resolved;
                 }

@@ -408,39 +408,41 @@ void printNode(ZNode *node, u8 depth) {
         break;
 
     case NODE_BLOCK:
-        printf(" %zu\n", veclen(node->block));
-        for (usize i = 0; i < veclen(node->block); i++) {
-            printNode(node->block[i], depth);
+        printf(" %zu\n", veclen(node->block.children));
+        for (usize i = 0; i < veclen(node->block.children); i++) {
+            printNode(node->block.children[i], depth);
         }
 
         return;
 
-    case NODE_FUNC:
-        if (node->funcDef.pub) printf("pub ");
-        if (node->funcDef.receiver) {
-            printf("Receiver: %s", stype(node->funcDef.receiver->field.type));
+    case NODE_FUNC: {
+        ZNode *rec  = node->decl.funcDef.receiver;
+        ZType *base = node->decl.funcDef.base;
+        if (node->decl.pub) printf("pub ");
+        if (rec) {
+            printf("Receiver: %s", stype(rec->field.type));
             printf(" ");
-            printToken(node->funcDef.receiver->field.identifier);
+            printToken(rec->field.identifier);
             printf(" ");
-        } else if (node->funcDef.base) {
-            printf("%s::", node->funcDef.base->primitive.token->str);
+        } else if (node->decl.funcDef.base) {
+            printf("%s::", base->primitive.token->str);
         }
-        printf("%s, Type: %s", stoken(node->funcDef.name), stype(node->resolved->func.ret));
+        printf("%s, Type: %s", stoken(node->decl.name), stype(node->resolved->func.ret));
         printf("\n");
-        for (usize i = 0; i < veclen(node->funcDef.generics); i++) {
+        for (usize i = 0; i < veclen(node->decl.generics); i++) {
             indent(depth);
-            printf("%s", stype(node->funcDef.generics[i]));
+            printf("%s", stype(node->decl.generics[i]));
             printf("\n");
         }
         indent(depth);
-        for (usize i = 0; i < veclen(node->funcDef.annotations); i++) {
-            printAnnotation(node->funcDef.annotations[i]);
-            if (i != veclen(node->funcDef.annotations) - 1) printf(", ");
+        for (usize i = 0; i < veclen(node->annotations); i++) {
+            printAnnotation(node->annotations[i]);
+            if (i != veclen(node->annotations) - 1) printf(", ");
         }
         printf("\n");
-        printNode(node->funcDef.body, depth);
+        printNode(node->decl.funcDef.body, depth);
         return;
-
+    }
     case NODE_CALL:
         printf("\n");
         printNode(node->call.callee, depth);
@@ -477,14 +479,14 @@ void printNode(ZNode *node, u8 depth) {
         if (node->field.identifier) printf("%s" , node->field.identifier->str);
         break;
     case NODE_STRUCT:
-        if (node->structDef.pub) printf("pub ");
-        printf("%s[", node->structDef.ident->str);
-        for (usize i = 0; i < veclen(node->structDef.generics); i++) {
-            printf("%s", stype(node->structDef.generics[i]));
+        if (node->decl.pub) printf("pub ");
+        printf("%s[", node->decl.name->str);
+        for (usize i = 0; i < veclen(node->decl.generics); i++) {
+            printf("%s", stype(node->decl.generics[i]));
         }
         printf("]\n");
-        for (usize i = 0; i < veclen(node->structDef.fields); i++) {
-            printNode(node->structDef.fields[i], depth);
+        for (usize i = 0; i < veclen(node->decl.structDef.fields); i++) {
+            printNode(node->decl.structDef.fields[i], depth);
         }
         break;
     case NODE_UNARY:
@@ -510,11 +512,11 @@ void printNode(ZNode *node, u8 depth) {
     }
     case NODE_TYPEDEF:
         printf(" %s alias for %s",
-            node->typeDef.alias->str,
-            stype(node->typeDef.type));
+            node->decl.name->str,
+            stype(node->decl.typeDef.type));
         break;
     case NODE_FOREIGN:
-        printf("%s\n", stoken(node->foreignDecl.name));
+        printf("%s\n", stoken(node->decl.name));
         break;
     case NODE_DEFER:
         printf("\n");
@@ -560,10 +562,10 @@ void printNode(ZNode *node, u8 depth) {
         break;
 
     case NODE_ENUM:
-        printf("%s\n", stoken(node->enumDef.name));
+        printf("%s\n", stoken(node->decl.name));
 
-        for (usize i = 0; i < veclen(node->enumDef.fields); i++) {
-            printNode(node->enumDef.fields[i], depth);
+        for (usize i = 0; i < veclen(node->decl.enumDef.fields); i++) {
+            printNode(node->decl.enumDef.fields[i], depth);
         }
         break;
 
@@ -573,8 +575,8 @@ void printNode(ZNode *node, u8 depth) {
 
     case NODE_NAMESPACE:
         printf("%s\n", node->tok->str);
-        for (usize i = 0; i < veclen(node->block); i++) {
-            printNode(node->block[i], depth);
+        for (usize i = 0; i < veclen(node->decl.namespaceDef.children); i++) {
+            printNode(node->decl.namespaceDef.children[i], depth);
         }
         break;
 
@@ -621,17 +623,17 @@ void printNode(ZNode *node, u8 depth) {
         printNode(node->matchArm.expr, depth);
         break;
     case NODE_FACET:
-        printf("%s\n", stoken(node->facet.name));
-        for (usize i = 0; i < veclen(node->facet.funcs); i++) {
-            printNode(node->facet.funcs[i], depth);
+        printf("%s\n", stoken(node->decl.name));
+        for (usize i = 0; i < veclen(node->decl.facetDef.funcs); i++) {
+            printNode(node->decl.facetDef.funcs[i], depth);
         }
         break;
     case NODE_IMPL:
-        printf("%s", stype(node->impl.base));
+        printf("%s", stype(node->decl.implDef.base));
         printf("\n");
 
-        for (usize i = 0; i < veclen(node->impl.funcs); i++) {
-            printNode(node->impl.funcs[i], depth);
+        for (usize i = 0; i < veclen(node->decl.implDef.funcs); i++) {
+            printNode(node->decl.implDef.funcs[i], depth);
         }
         break;
     case NODE_FORIN:

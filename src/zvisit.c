@@ -27,15 +27,15 @@ bool visitNode(ZVisitor *ctx, ZNode *node) {
         }
         break;
     case NODE_FUNC:
-        visitChildren(node->funcDef.args);
-        visitChildren(node->funcDef.capabilities);
-        visitChild(node->funcDef.body);
+        visitChildren(node->decl.funcDef.args);
+        visitChildren(node->decl.funcDef.capabilities);
+        visitChild(node->decl.funcDef.body);
         break;
     case NODE_STRUCT:
-        visitChildren(node->structDef.fields);
+        visitChildren(node->decl.structDef.fields);
         break;
     case NODE_ENUM:
-        visitChildren(node->enumDef.fields);
+        visitChildren(node->decl.enumDef.fields);
         break;
     case NODE_ENUM_FIELD:
         if (node->resolved && node->resolved->kind == Z_TYPE_STRUCT) {
@@ -43,15 +43,17 @@ bool visitNode(ZVisitor *ctx, ZNode *node) {
         }
         break;
     case NODE_NAMESPACE:
+        visitChildren(node->decl.namespaceDef.children);
+        break;
     case NODE_BLOCK:
-        visitChildren(node->block);
+        visitChildren(node->block.children);
         break;
     case NODE_FACET:
-        visitChildren(node->facet.funcs);
+        visitChildren(node->decl.facetDef.funcs);
         break;
     case NODE_IMPL:
-        visitChildren(node->impl.capabilities);
-        visitChildren(node->impl.funcs);
+        visitChildren(node->decl.implDef.capabilities);
+        visitChildren(node->decl.implDef.funcs);
         break;
     case NODE_IF:
         visitChild(node->ifStmt.cond);
