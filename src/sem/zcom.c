@@ -1,4 +1,5 @@
 #include "zinc/zsem.h"
+#include "zinc/ztype.h"
 #include "zsem.h"
 
 /* ================== Scope / Symbol helpers ================== */
@@ -1136,3 +1137,30 @@ vec(ZCapabilityCast) analyzeCapabilities(ZThreadSem *ctx, ZToken *start, ZType *
     return capabilityRefs;
 }
 
+bool bindGeneric(ZType *param, ZType *arg, vec(ZType *) bindings) {
+    if (param->kind == Z_TYPE_GENERIC) {
+        ZType **slot = bindings + param->generic.index;
+        if (*slot == NULL) {
+            *slot = arg;
+            return true;
+        }
+        return typesEqual(*slot, arg);
+    }
+
+    if (param->kind != arg->kind) return false;
+
+    switch (param->kind) {
+    case Z_TYPE_OPTIONAL:
+        return bindGeneric(param->optional, arg->optional, bindings);
+    case Z_TYPE_POINTER:
+        return bindGeneric(param->base, arg->base, bindings);
+    case Z_TYPE_ARRAY:
+        if (param->array.dynamic && !arg->array.dynamic) return false;
+        if (param->array.size != arg->array.size) return false;
+        return bindGeneric(param->array.base, arg->array.base, bindings);
+    case Z_TYPE_PRIMITIVE:
+        return param->primitive.token->type == arg->primitive.token->type;
+
+    default: return typesEqual(param, arg);
+    }
+}
