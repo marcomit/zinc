@@ -1,0 +1,20 @@
+printf :: foreign fn (*char, ..) void
+
+Counter :: struct { n: i32 }
+
+bump :: fn () void with c: *Counter {
+    c.n += 1
+}
+
+run :: fn (times: i32, with _: *Counter) void {
+    for i in 0..times {
+        bump()
+    }
+}
+
+main :: fn () i32 {
+    c := Counter { n = 0 }
+    run(3, &c)
+    printf("%d\n", c.n)
+    return 0
+}

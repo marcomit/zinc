@@ -564,7 +564,6 @@ ZCapability *putCapability(ZThreadSem *ctx, ZNode *var) {
     }
 
     ZScope *cur = ctx->current;
-
     ZCapabilityCast c = lookupCapabilityByType(ctx, cur, var->resolved);
 
     ZCapability *capability = NULL;
@@ -576,43 +575,9 @@ ZCapability *putCapability(ZThreadSem *ctx, ZNode *var) {
     } else {
         capability = cur->capabilities[c.index];
     }
-    vecpush(capability->nodes, (var));
+    vecpush(capability->nodes, var);
     return capability;
 }
-
-// ZThreadSem *getRegisteredModule(ZSemantic *ctx, char *module) {
-//     for (usize i = 0; i < veclen(ctx->scopes); i++) {
-//         if (strcmp(ctx->scopes[i]->module->module.filename, module) == 0) {
-//             return ctx->scopes[i]->ctx;
-//         }
-//     }
-//     return NULL;
-// }
-
-// ZThreadSem *registerModule(ZSemantic *ctx, ZFile *f) {
-//     Allocator *allocator = ctx->state->allocator;
-//     for (usize i = 0; i < veclen(ctx->scopes); i++) {
-//         if (ctx->scopes[i]->module == module) {
-//             ctx->semantics[i]->current = ctx->semantics[i]->local;
-//             return ctx->semantics[i];
-//         }
-//     }
-//
-//     /* Parent the module scope to the lexically enclosing scope (the importer),
-//      * so a module can resolve names from the scope that pulled it in. */
-//     ZScopeTable *table  = zalloc(allocator, ZScopeTable);
-//     table->module       = module;
-//     table->scope        = makescope(allocator, NULL, module);
-//
-//     vecpush(ctx->scopes, table);
-//
-//     ZThreadSem *threadCtx = makethreadsem(
-//         ctx, table->scope, module, m->allocator
-//     );
-//     table->ctx = threadCtx;
-//     vecpush(ctx->semantics, threadCtx);
-//     return threadCtx;
-// }
 
 static void warnUnused(ZThreadSem *ctx, ZSymbol *symbol) {
     if (!symbol) return;

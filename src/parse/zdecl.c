@@ -153,6 +153,7 @@ static inline ZType *receiverLeaf(ZType *t) {
 
 
 static ZNode *parseFuncField(ZParser *parser) {
+    bool with = match(parser, TOK_WITH);
     if (check(parser, TOK_IDENT) && checkAhead(parser, TOK_COLON, 1)) {
         ZToken *name = peek(parser);
         ZNode *field = parseField(parser);
@@ -161,6 +162,7 @@ static ZNode *parseFuncField(ZParser *parser) {
             isSelfField(parser, field->field.type))
             field->type = NODE_FUNC_FIELD;
 
+        field->field.with = with;
         return field;
     }
 
@@ -180,6 +182,7 @@ static ZNode *parseFuncField(ZParser *parser) {
     node->resolved          = type;
     node->tok               = start;
     node->field.type        = type;
+    node->field.with        = with;
     return setspan(parser, node, start);
 }
 
@@ -784,6 +787,7 @@ ZNode **parseCapabilityList(ZParser *parser) {
     do {
         ZNode *capability = parseFieldOptName(parser);
         if (!capability) break;
+        capability->field.with = true;
         vecpush(capabilities, capability);
     } while (
             !check(parser, TOK_ARROW)       &&
