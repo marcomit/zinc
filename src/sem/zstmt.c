@@ -224,8 +224,6 @@ void analyzeFunc(ZThreadSem *ctx, ZNode *curr) {
     analyzeFuncArgs(ctx, type->func.args, args, NULL);
     analyzeFuncArgs(ctx, type->func.capabilities, caps, NULL);
 
-    for (usize i = 0; i < veclen(caps); i++) putCapability(ctx, caps[i]);
-
     ZType *savedRet             = ctx->currentFuncRet;
     ZNode *savedFunc            = ctx->currentFunc;
 
