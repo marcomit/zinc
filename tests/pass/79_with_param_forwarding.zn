@@ -1,0 +1,27 @@
+printf :: foreign fn (*char, ..) void
+
+Context :: struct { val: i32 }
+
+leaf :: fn () with c: Context {
+    printf("leaf %d\n", c.val)
+}
+
+mid :: fn () with Context {
+    leaf()
+}
+
+outer :: fn (with _: Context) {
+    mid()
+    with _ := Context { val = 99 } {
+        leaf()
+    }
+    leaf()
+}
+
+main :: fn () i32 {
+    with _ := Context { val = 1 } {
+        outer(.{ val = 2 })
+        leaf()
+    }
+    return 0
+}

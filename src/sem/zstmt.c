@@ -154,6 +154,8 @@ void analyzeFuncArgs(ZThreadSem *ctx, ZType **types, ZNode **fields, ZType **inf
         field->field.type   = fieldType;
         field->resolved     = fieldType;
         types[i]            = fieldType;
+
+        if (field->field.with) putCapability(ctx, field);
         putRawSymbol(
             ctx,        Z_SYM_VAR,  field->field.identifier,
             fieldType,  field,      false
@@ -183,14 +185,13 @@ static bool satisfyReturn(ZThreadSem *ctx, ZNode *node) {
 }
 
 void analyzeFunc(ZThreadSem *ctx, ZNode *curr) {
-    for (usize i = 0; i < veclen(curr->decl.generics); i++) {
-        putGeneric(ctx, curr->decl.generics[i]);
-    }
+    if (veclen(curr->decl.generics)) return;
 
     beginScope(ctx, curr);
     if (curr->decl.funcDef.body) {
         curr->decl.funcDef.body->block.scope = ctx->current;
     }
+
     if (curr->decl.funcDef.base) {
         ZType *res = resolveTypeRef(ctx, curr->decl.funcDef.base);
         if (!res) {
@@ -216,21 +217,12 @@ void analyzeFunc(ZThreadSem *ctx, ZNode *curr) {
         putSymbol(ctx, sym);
     }
 
-    analyzeFuncArgs(ctx,
-        curr->resolved->func.args,
-        curr->decl.funcDef.args,
-        NULL
-    );
+    ZType *type         = curr->resolved;
+    vec(ZNode *) args   = curr->decl.funcDef.args;
+    vec(ZNode *) caps   = curr->decl.funcDef.capabilities;
 
-    analyzeFuncArgs(ctx,
-        curr->resolved->func.capabilities,
-        curr->decl.funcDef.capabilities,
-        NULL
-    );
-
-    for (usize i = 0; i < veclen(curr->decl.funcDef.capabilities); i++) {
-        putCapability(ctx, curr->decl.funcDef.capabilities[i]);
-    }
+    analyzeFuncArgs(ctx, type->func.args, args, NULL);
+    analyzeFuncArgs(ctx, type->func.capabilities, caps, NULL);
 
     ZType *savedRet             = ctx->currentFuncRet;
     ZNode *savedFunc            = ctx->currentFunc;

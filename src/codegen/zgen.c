@@ -22,7 +22,7 @@ static void         genBlock            (ZCodegen *, ZNode *);
 static void         storeArray          (ZCodegen *, ZMIRStack *, ZMIRValueRef);
 static void         storeZero           (ZCodegen *, ZMIRTypeRef, ZMIRValueRef);
 static void         genFuncVars         (ZCodegen *, ZNode *);
-static usize        addFuncArgs         (ZCodegen *, ZMIRValueRef, ZNode **, usize, bool);
+static usize        addFuncArgs         (ZCodegen *, ZMIRValueRef, ZNode **, usize);
 static void         genNamespace        (ZCodegen *, ZNode *);
 ZMIRTypeRef         genType             (ZCodegen *, ZType *);
 ZMIRValueRef        genExpr             (ZCodegen *, ZNode *);
@@ -3131,8 +3131,8 @@ static ZMIRValueRef genAnonFunc(ZCodegen *ctx, ZNode *node) {
     ZMIRBasicBlockRef entry = makeblock(ctx, "entry");
     ZMIRPositionBuilderAtEnd(ctx->builder, entry);
 
-    addFuncArgs(ctx, func, node->decl.funcDef.capabilities, 0, true);
-    addFuncArgs(ctx, func, node->decl.funcDef.args, capParams, false);
+    addFuncArgs(ctx, func, node->decl.funcDef.capabilities, 0);
+    addFuncArgs(ctx, func, node->decl.funcDef.args, capParams);
 
     genFuncVars(ctx, node->decl.funcDef.body);
     genBlock(ctx, node->decl.funcDef.body);
@@ -4469,13 +4469,22 @@ static void genFuncVars(ZCodegen *ctx, ZNode *node) {
     }
 }
 
+static void putCapabilityRef(ZCodegen *ctx, ZType *type, ZMIRValueRef slot) {
+    Allocator *a = get_allocator(ctx);
+    ZMIRCapability *capability = copy(a, ((ZMIRCapability){
+        .capability = type,
+        .ref        = slot
+    }));
+    vecpush(ctx->scope->capabilities, capability);
+}
+
 /* Binds the parameters of the body being generated, starting at paramOffset,
  * and returns how many ZMIR parameters were consumed. The count is not
  * veclen(funcArgs) because zero sized ones have no parameter to bind, see
  * isRuntimeParam, so the caller needs it to place the next group. */
 static usize addFuncArgs(ZCodegen *ctx,
         ZMIRValueRef func,
-        ZNode **funcArgs, usize paramOffset, bool capabilityParams) {
+        ZNode **funcArgs, usize paramOffset) {
     usize param = paramOffset;
     for (usize i = 0; i < veclen(funcArgs); i++) {
         char *name = funcArgs[i]->field.identifier->str;
@@ -4499,14 +4508,7 @@ static usize addFuncArgs(ZCodegen *ctx,
 
         putZMIRValueRef(ctx, name, slot);
 
-        if (capabilityParams) {
-            ZMIRCapability *capability = aalloc(
-                get_allocator(ctx), sizeof(ZMIRCapability)
-            );
-            capability->capability  = argType;
-            capability->ref         = slot;
-            vecpush(ctx->scope->capabilities, capability);
-        }
+        if (funcArgs[i]->field.with) putCapabilityRef(ctx, argType, slot);
     }
     return param - paramOffset;
 }
@@ -4606,13 +4608,12 @@ static ZMIRValueRef genFunc(ZCodegen *ctx, ZNode *f) {
     }
 
     usize capParams = addFuncArgs(
-        ctx, func, f->decl.funcDef.capabilities, paramOffset, true
+        ctx, func, f->decl.funcDef.capabilities, paramOffset
     );
     addFuncArgs(
         ctx, func,
         f->decl.funcDef.args,
-        paramOffset + capParams,
-        false
+        paramOffset + capParams
     );
 
     /* All variable declarations are declared at the start of the function. */

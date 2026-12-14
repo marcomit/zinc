@@ -1,0 +1,27 @@
+printf :: foreign fn (*char, ..) void
+
+Logger :: struct { level: i32 }
+Context :: struct { val: i32 }
+
+log :: fn (msg: i32) void with l: Logger {
+    printf("[%d] %d\n", l.level, msg)
+}
+
+show :: fn () void with c: Context, l: Logger {
+    printf("ctx %d lvl %d\n", c.val, l.level)
+}
+
+middle :: fn (a: i32, with _: Logger, b: i32) void {
+    log(a + b)
+}
+
+both :: fn (with _: Context, x: i32, with _: Logger) void {
+    log(x)
+    show()
+}
+
+main :: fn () i32 {
+    middle(1, .{ level = 3 }, 2)
+    both(.{ val = 7 }, 5, .{ level = 9 })
+    return 0
+}

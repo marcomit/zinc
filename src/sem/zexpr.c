@@ -623,6 +623,7 @@ static ZType *resolveFuncCall(ZThreadSem *ctx, ZNode *curr, ZType *inferred) {
          * by resolveType above - leave it as the function type so that genCall
          * can derive the LLVM funcType for indirect/function-pointer calls. */
     }
+
     if (!expectedFunc) return NULL;
 
     resolveFuncArgs(

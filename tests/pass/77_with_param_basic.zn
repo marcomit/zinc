@@ -1,0 +1,25 @@
+printf :: foreign fn (*char, ..) void
+
+Player :: struct {
+    name: []char
+    age: i32
+}
+
+print_player :: fn () void with p: Player {
+    printf("%s %d\n", p.name.ptr, p.age)
+}
+
+named :: fn (with p: Player) void {
+    printf("named %d\n", p.age)
+    print_player()
+}
+
+unnamed :: fn (with _: Player) void {
+    print_player()
+}
+
+main :: fn () i32 {
+    named(.{ name = "Marco", age = 21 })
+    unnamed(.{ name = "Anna", age = 30 })
+    return 0
+}
