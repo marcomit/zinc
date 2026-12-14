@@ -5,6 +5,7 @@
 #include "zcolors.h"
 #include "zinc/zfile.h"
 #include "zinc/zinc.h"
+#include "zinc/znode.h"
 #include "zinc/zstate.h"
 #include "zmem.h"
 #include "zvec.h"
@@ -60,6 +61,10 @@ static char *getHomePath(Allocator *);
 #include <unistd.h>
 #include <libgen.h>
 #include <pwd.h>
+
+bool hasMask(ZNode *node, u16 mask) {
+    return (ZNodeMasks[node->type] & mask) != 0;
+}
 
 static char *getHomePath(Allocator *allocator) {
     const char *home = getenv("HOME");

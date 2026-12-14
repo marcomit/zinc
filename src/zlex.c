@@ -137,7 +137,7 @@ bool tokeneq(ZToken *a, ZToken *b) {
     if (a->type != b->type) return false;
 
     if (a->type == TOK_IDENT || tokmask(a, TOK_FLOWS_MASK)) {
-        return strcmp(a->str, b->str) == 0;
+        return a->str == b->str || strcmp(a->str, b->str) == 0;
     }
 
     return true;

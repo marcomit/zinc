@@ -187,5 +187,6 @@ ZLog *emitNote  (ZLog *, ZToken *, const char *, ...);
 
 ZDiagnostic get_diagnostics(ZDiagCode code);
 void printLogs(ZState *);
+bool hasMask(ZNode *, u16);
 
 #endif // ZSTATE_H
