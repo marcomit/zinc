@@ -281,6 +281,7 @@ struct ZNode {
             ZType   *type;
             ZToken  *identifier;
             ZNode   *defaultValue;
+            bool    with;
         } field;
 
         /* Every node with NODE_DECL_MASK. */
