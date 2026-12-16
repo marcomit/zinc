@@ -57,14 +57,14 @@ static void printLog(ZWorkspace *, ZLog *);
 
 static char *getHomePath(Allocator *);
 
+bool hasMask(ZNode *node, u16 mask) {
+    return (ZNodeMasks[node->type] & mask) != 0;
+}
+
 #if defined(__linux__) || defined(__APPLE__)
 #include <unistd.h>
 #include <libgen.h>
 #include <pwd.h>
-
-bool hasMask(ZNode *node, u16 mask) {
-    return (ZNodeMasks[node->type] & mask) != 0;
-}
 
 static char *getHomePath(Allocator *allocator) {
     const char *home = getenv("HOME");
