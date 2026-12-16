@@ -385,18 +385,18 @@ static bool loadOptions(ZArgs *out, const ZCliCommand *cmd, int argc, char **arg
 }
 
 ZErrorCode parseArgs(int argc, char **argv, ZArgs *out) {
-    char *program = argv[0];
+    char *entry_file = argv[0];
 
     const ZCliCommand *cmd = getCmd(&argc, &argv);
     if (!cmd) {
         fprintf(stderr, "Invalid command\n");
-        usage(program);
+        usage(entry_file);
         return Z_INVALID_COMMAND;
     }
 
     *out = (ZArgs){
         .allocator  = getArenaAllocator(),
-        .program    = program,
+        .entry_file = entry_file,
         .cmd        = cmd,
         .build      = default_build_options(),
     };

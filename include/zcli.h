@@ -44,7 +44,7 @@ struct ZArgs {
     /* Owns what parsing allocates (inputs, -l/-L/-Xlinker strings). `build`
      * borrows from it, so free the args after the workspace. */
     Allocator           *allocator;
-    char                *program;
+    char                *entry_file;
     const ZCliCommand   *cmd;
 
     ZStateOptions       state;

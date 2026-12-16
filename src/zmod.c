@@ -925,8 +925,13 @@ ZWorkspace *create_workspace(ZState *state, const char *name, const ZBuildOption
 }
 
 void free_workspace(ZWorkspace *workspace) {
-
+    ft_destroy(workspace->fileTable);
+    afree(workspace->state->allocator, workspace);
+    afree(workspace->allocator, (void *)workspace->name);
+    adestroy(workspace->allocator);
 }
+
+
 
 ZState *makestate(const ZStateOptions *options) {
     Allocator *allocator        = getArenaAllocator();
