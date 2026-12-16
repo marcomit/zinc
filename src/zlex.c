@@ -9,7 +9,7 @@
 
 typedef struct {
     Allocator   *allocator;
-    ZState      *state;
+    ZWorkspace      *state;
     ZFile       *file;
     ZMap(zsv, zstr) ident_map;
 
@@ -81,9 +81,9 @@ u32 hashStr(const char *buff, size_t len) {
     return (u32)zs_hash(zsv_new(buff, len));
 }
 
-ZTokenType findKeyword(ZState *state, const char *ident, size_t len) {
+ZTokenType findKeyword(ZWorkspace *state, const char *ident, size_t len) {
     zsv sv = zsv_from(ident, len);
-    ZTokenType *t = mapget(state->keywords, sv);
+    ZTokenType *t = mapget(state->state->keywords, sv);
     return t ? *t : TOK_IDENT;
 }
 
@@ -641,7 +641,7 @@ zstr get_ident_cached(ZLexer *l, const char *ptr, usize len) {
     u64 h   = zs_hash(sv);
     // zstr *c = mapget(l->ident_map, sv);
     // if (c) return *c;
-    zstr s  = put_ident(l->state, sv, h);
+    zstr s  = put_ident(l->state->state, sv, h);
     // mapput(l->ident_map, sv, s);
     return s;
 }
@@ -718,7 +718,7 @@ static void skipMultilineComments(ZLexer *l) {
     next(l); next(l);
 }
 
-ZLexer *makelexer(Allocator *allocator, ZState *state, ZFile *file) {
+ZLexer *makelexer(Allocator *allocator, ZWorkspace *state, ZFile *file) {
     ZLexer *self    = zalloc(allocator, ZLexer);
     char *program   = zfile_content(file);
     usize len       = strlen(program);
@@ -788,7 +788,7 @@ static vec(u32) scanLineStarts(Allocator *allocator, const char *content) {
     return line_starts;
 }
 
-static ZToken **scanFile(Allocator *allocator, ZState *state, ZFile *f) {
+static ZToken **scanFile(Allocator *allocator, ZWorkspace *state, ZFile *f) {
     ZLexer *l = makelexer(allocator, state, f);
     ZToken *curr;
 
@@ -806,12 +806,12 @@ static ZToken **scanFile(Allocator *allocator, ZState *state, ZFile *f) {
     return l->tokens;
 }
 
-ZToken **ztokenizeSource(Allocator *allocator, ZState *state, char *source) {
+ZToken **ztokenizeSource(Allocator *allocator, ZWorkspace *state, char *source) {
     state->currentPhase = Z_PHASE_LEXICAL;
     ZFile *f = zfile_create(allocator, NULL, source);
     return scanFile(allocator, state, f);
 }
 
-ZToken **ztokenize(Allocator *allocator, ZState *state, ZFile *f) {
+ZToken **ztokenize(Allocator *allocator, ZWorkspace *state, ZFile *f) {
     return scanFile(allocator, state, f);
 }

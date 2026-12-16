@@ -68,7 +68,7 @@ ZAnnotation *queryArg(ZAnnotation *, const char *);
 ZAnnotation *annArg(ZAnnotation *, usize);
 usize annLen(ZAnnotation *);
 ZLangItemType getLangItemType(ZNode *);
-void analyzeAnnotations(ZState *, ZNode *);
+void analyzeAnnotations(ZWorkspace *, ZNode *);
 
 
 #endif // ZANN_H

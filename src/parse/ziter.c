@@ -2,7 +2,7 @@
 #include "zinc/ztok.h"
 #include "zparse.h"
 
-ZParser *makeparser(Allocator *allocator, ZState *state, ZFile *file) {
+ZParser *makeparser(Allocator *allocator, ZWorkspace *state, ZFile *file) {
     ZParser *self                       = zalloc(allocator, ZParser);
     *self                               = (ZParser){
         .state      = state,

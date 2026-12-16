@@ -140,7 +140,7 @@ typedef enum {
 } ZMIRRealPredicate;
 
 struct ZMIRContext {
-    ZState      *state;
+    ZWorkspace      *state;
     Allocator   *allocator;
 };
 
@@ -354,7 +354,7 @@ ZMIRTypeRef ZMIRArrayType2          (ZMIRTypeRef, usize);
 ZMIRTypeRef ZMIRFunctionType        (ZMIRTypeRef, ZMIRTypeRef *, usize, bool);
 
 ZMIRModuleRef   ZMIRModuleCreateWithNameInContext(const char *name, ZMIRContextRef);
-ZMIRContextRef  ZMIRContextCreate(ZState *, Allocator *);
+ZMIRContextRef  ZMIRContextCreate(ZWorkspace *, Allocator *);
 ZMIRBuilderRef  ZMIRCreateBuilderInContext(ZMIRContextRef);
 
 void ZMIRStructSetBody(ZMIRTypeRef structType, ZMIRTypeRef *, usize, bool);

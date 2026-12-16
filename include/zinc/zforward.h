@@ -10,6 +10,7 @@ typedef struct ZState           ZState;
 typedef struct ZToken           ZToken;
 typedef struct ZRegion          ZRegion;
 typedef struct ZSymbol          ZSymbol;
+typedef struct ZWorkspace       ZWorkspace;
 typedef struct ZThreadSem       ZThreadSem;
 typedef struct ZAnnotation      ZAnnotation;
 typedef struct ZCapability      ZCapability;

@@ -6,10 +6,10 @@
 #include "znode.h"
 #include "zstate.h"
 
-void zcompile(ZState *, const char *);
-usize typeSize(ZState *, ZType *);
-void validate(ZState *, ZNode *);
-bool initTargetMachine(ZState *);
-void disposeTargetMachine(ZState *);
+void zcompile(ZWorkspace *, const char *);
+usize typeSize(ZWorkspace *, ZType *);
+void validate(ZWorkspace *, ZNode *);
+bool initTargetMachine(ZWorkspace *);
+void disposeTargetMachine(ZWorkspace *);
 
 #endif // ZCOMPILE_H

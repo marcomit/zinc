@@ -82,22 +82,22 @@ void printTokens(ZToken **tokens) {
     printf("\n==== End tokens ====\n");
 }
 
-ZFile *tokfile(ZState *state, ZToken *t) {
+ZFile *tokfile(ZWorkspace *state, ZToken *t) {
     if (!state || !t || t->file_id == ANON_FILE_ID) return NULL;
     return zfile_get(state->fileTable, t->file_id);
 }
 
-const char *tokfilename(ZState *state, ZToken *t) {
+const char *tokfilename(ZWorkspace *state, ZToken *t) {
     ZFile *f = tokfile(state, t);
     return f ? zfile_name(f) : NULL;
 }
 
-const char *toksource(ZState *state, ZToken *t) {
+const char *toksource(ZWorkspace *state, ZToken *t) {
     ZFile *f = tokfile(state, t);
     return f ? zfile_content(f) : NULL;
 }
 
-const char *tokline(ZState *state, ZToken *t) {
+const char *tokline(ZWorkspace *state, ZToken *t) {
     const char *source = toksource(state, t);
     if (!source) return NULL;
     const char *line = source + t->offset;
@@ -105,7 +105,7 @@ const char *tokline(ZState *state, ZToken *t) {
     return line;
 }
 
-zsv toksv(ZState *state, ZToken *t) {
+zsv toksv(ZWorkspace *state, ZToken *t) {
     const char *src = toksource(state, t);
     if (!src) return zsv_new(NULL, 0);
     return zsv_new(src + t->offset, t->len);

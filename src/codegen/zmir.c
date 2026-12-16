@@ -19,11 +19,10 @@ extern _Thread_local ZMIRTypeRef strType;
 extern _Thread_local ZMIRTypeRef usizeType;
 extern _Thread_local ZMIRTypeRef isizeType;
 
-extern ZNode *LangItems[Z_LANG_COUNT];
 
 /* ==================Context          ============*/
 
-ZMIRContextRef ZMIRContextCreate(ZState *state, Allocator *a) {
+ZMIRContextRef ZMIRContextCreate(ZWorkspace *state, Allocator *a) {
     return copy(a, ((ZMIRContext){ .state = state, .allocator = a}));
 }
 

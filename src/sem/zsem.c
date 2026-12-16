@@ -404,7 +404,7 @@ static void pool_worker(ZTaskCtx *task_ctx) {
     set_current_file(prevFile);
 }
 
-ZSemantic *zanalyze(ZState *state) {
+ZSemantic *zanalyze(ZWorkspace *state) {
     state->currentPhase = Z_PHASE_SEMANTIC;
     ZSemantic *ctx = makesemantic(state);
 
@@ -417,10 +417,10 @@ ZSemantic *zanalyze(ZState *state) {
 
     usize len                   = veclen(ctx->scopes);
     for (usize i = 0; i < len; i++) {
-        pool_submit(state->pool, pool_worker, ctx->scopes[i]);
+        pool_submit(state->state->pool, state->group, pool_worker, ctx->scopes[i]);
     }
 
-    pool_wait(state->pool);
+    pool_wait(state->state->pool, state->group);
     return ctx;
 
     // if (!ctx->main) {

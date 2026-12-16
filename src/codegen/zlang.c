@@ -15,12 +15,11 @@ extern _Thread_local ZMIRTypeRef strType;
 extern _Thread_local ZMIRTypeRef usizeType;
 extern _Thread_local ZMIRTypeRef isizeType;
 
-extern ZNode *LangItems[Z_LANG_COUNT];
 
 bool genBuiltin(ZCodegen *, ZNode *, ZMIRValueRef *);
 
 typedef ZMIRValueRef (*ZBuiltinFn) (ZCodegen *, ZNode *);
-typedef ZType *(*ZValidateFn) (ZState *, ZNode *);
+typedef ZType *(*ZValidateFn) (ZWorkspace *, ZNode *);
 
 static ZMIRValueRef genPanic(ZCodegen *ctx, ZNode *call) {
     if (veclen(call->call.args) != 1) {
@@ -320,9 +319,9 @@ static ZMIRValueRef _genTypeType(ZLLVMGenTypeInfo *ctx, ZType *type) {
 }
 
 ZMIRValueRef genTypeType(ZCodegen *ctx, ZNode *node) {
-    ZNode *info         = LangItems[Z_LANG_TYPE_INFO];
-    ZNode *structField  = LangItems[Z_LANG_TYPE_INFO_STRUCT_FIELD];
-    ZNode *enumVariant  = LangItems[Z_LANG_TYPE_INFO_ENUM_VARIANT];
+    ZNode *info         = ctx->state->langItems[Z_LANG_TYPE_INFO];
+    ZNode *structField  = ctx->state->langItems[Z_LANG_TYPE_INFO_STRUCT_FIELD];
+    ZNode *enumVariant  = ctx->state->langItems[Z_LANG_TYPE_INFO_ENUM_VARIANT];
     if (!info || !structField || !enumVariant) return NULL;
     ZLLVMGenTypeInfo gen = {
         .ctx                = ctx,
@@ -344,7 +343,7 @@ static ZMIRValueRef genReflect(ZCodegen *ctx, ZNode *node) {
 }
 
 static ZMIRValueRef genHere(ZCodegen *ctx, ZNode *node) {
-    ZNode *sourceLocType = LangItems[Z_LANG_SOURCE_LOCATION_TYPE];
+    ZNode *sourceLocType = ctx->state->langItems[Z_LANG_SOURCE_LOCATION_TYPE];
     if (!sourceLocType) {
         zlog(ctx->state, node->tok, Z4021);
         return NULL;
@@ -418,13 +417,13 @@ static ZMIRValueRef genEnumTagConst(ZCodegen *ctx, ZNode *enumNode, u64 tag) {
 static ZMIRValueRef genTargetOS(ZCodegen *ctx, ZNode *node) {
     (void)node;
     ZBuiltinOS os               = ztripleOS(ctx->state->resolvedTriple);
-    return genEnumTagConst(ctx, LangItems[Z_LANG_TARGET_OS_TYPE], os);
+    return genEnumTagConst(ctx, ctx->state->langItems[Z_LANG_TARGET_OS_TYPE], os);
 }
 
 static ZMIRValueRef genTargetArch(ZCodegen *ctx, ZNode *node) {
     (void)node;
     ZBuiltinArch arch           = ztripleArch(ctx->state->resolvedTriple);
-    return genEnumTagConst(ctx, LangItems[Z_LANG_TARGET_ARCH_TYPE], arch);
+    return genEnumTagConst(ctx, ctx->state->langItems[Z_LANG_TARGET_ARCH_TYPE], arch);
 }
 
 #define ensure(cond, tok, ...) if (!(cond)) {                               \
@@ -458,7 +457,7 @@ bool genBuiltin(ZCodegen *ctx, ZNode *node, ZMIRValueRef *out) {
     return true;
 }
 
-void validate(ZState *ctx, ZNode *node) {
+void validate(ZWorkspace *ctx, ZNode *node) {
     ZLangItemType li = getLangItemType(node);
     if (!LangValidators[li]) return;
     if (!LangExpectedType[li]) {

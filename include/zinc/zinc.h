@@ -32,6 +32,6 @@
 #include "zlsp.h"
 #endif
 
-void zparse(ZState *, ZFile *);
+void zparse(ZWorkspace *, ZFile *);
 
 #endif // ZINC_H

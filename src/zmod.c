@@ -53,7 +53,7 @@ static char *colors[] = {
     "\033[38;2;23;162;184m",  // Info    (cyan/blue)
 };
 
-static void printLog(ZState *, ZLog *);
+static void printLog(ZWorkspace *, ZLog *);
 
 static char *getHomePath(Allocator *);
 
@@ -844,7 +844,6 @@ void printScope(ZScope *scope) {
     printf("\n==== End scope ====\n");
     printScope(scope->parent);
 }
-extern ZNode *LangItems[Z_LANG_COUNT];
 
 typedef struct {
     const char *key;
@@ -891,49 +890,69 @@ static void init_shards(ZState *state) {
 
 /* Everything a compilation allocates lives in its own arena (plus one arena per
  * module, see ZModuleAllocator), so freestate releases it all at once. */
-ZState *zActiveState = NULL;
+_Thread_local ZWorkspace *zActiveState = NULL;
+
+ZWorkspace *create_workspace(ZState *state, const char *name) {
+    Allocator *allocator = getArenaAllocator();
+    if (!allocator) return NULL;
+
+    ZWorkspace *ws = copy(state->allocator, ((ZWorkspace){
+        .name           = name ? zstrdup(allocator, (char *)name) : NULL,
+        .state          = state,
+        .allocator      = allocator,
+        .group          = state->next_group++,
+        .fileTable      = ft_create(),
+        .currentPhase   = Z_PHASE_LEXICAL,
+        .canAdvance     = true,
+#if Z_COMPILER
+        .options        = {
+            .emit               = Z_EMIT_EXE,
+            .optimizationLevel  = '2',
+            .ltoMode            = Z_LTO_OFF,
+            .mode               = Z_MODE_RELEASE,
+        },
+#endif
+    }));
+    vecpushwith(state->workspaces, ws, state->allocator);
+    zActiveState = ws;
+    return ws;
+}
+
+void free_workspace(ZWorkspace *workspace) {
+
+}
 
 ZState *makestate() {
-    memset(LangItems, 0, sizeof(LangItems));
     Allocator *allocator        = getArenaAllocator();
     if (!allocator) return NULL;
 
     ZState *self                = zalloc(heapAllocator, ZState);
     *self                       = (ZState){ 0 };
 
-    self->currentPhase          = Z_PHASE_LEXICAL;
     self->homePath              = getHomePath(allocator);
-    self->canAdvance            = true;
     self->allocator             = allocator;
-    self->fileTable             = ft_create();
-    self->tokens                = NULL;
 
     init_keywords(self);
     init_shards(self);
 
-#if Z_COMPILER
-    self->cli.emit              = Z_EMIT_EXE;
-    self->cli.optimizationLevel = '2';
-    self->cli.ltoMode           = Z_LTO_OFF;
-    self->cli.mode              = Z_MODE_RELEASE;
-#endif
-
-    zActiveState                = self;
     return self;
 }
 
 void freestate(ZState *state) {
     if (!state) return;
-    if (zActiveState == state) zActiveState = NULL;
+    if (zActiveState && zActiveState->state == state) zActiveState = NULL;
 
     /* Don't leave this thread's default pointing at an arena about to be freed. */
     if (vecDefaultAllocator == state->allocator) useAllocator(NULL);
 
 #if Z_COMPILER
-    disposeTargetMachine(state);
+    for (usize i = 0; i < veclen(state->workspaces); i++)
+        disposeTargetMachine(state->workspaces[i]);
 #endif
 
-    ft_destroy(state->fileTable);
+    for (usize i = 0; i < veclen(state->workspaces); i++)
+        free_workspace(state->workspaces[i]);
+
     adestroy(state->allocator);
     afree(heapAllocator, state);
 }
@@ -960,7 +979,7 @@ ZFile *set_current_file(ZFile *f) {
     return prev;
 }
 
-ZLog *vmakelog( ZState *state,
+ZLog *vmakelog( ZWorkspace *state,
                 ZLogLevel level,
                 char *filename,
                 ZToken *tok,
@@ -996,13 +1015,13 @@ ZLog *vmakelog( ZState *state,
 }
 
 #define LOG_FUNC(name, level)                                                   \
-void name(ZState *state, ZToken *tok, const char *src_file,                     \
+void name(ZWorkspace *ws, ZToken *tok, const char *src_file,                     \
             int src_line, const char *fmt, ...) {                               \
     va_list args;                                                               \
     va_start(args, fmt);                                                        \
                                                                                 \
-    vmakelog(state, level,                                                      \
-        tok ? (char *)tokfilename(state, tok) : NULL,                           \
+    vmakelog(ws, level,                                                         \
+        tok ? (char *)tokfilename(ws, tok) : NULL,                              \
         tok,                                                                    \
         src_file,                                                               \
         src_line,                                                               \
@@ -1024,12 +1043,12 @@ static const ZDiagnostic ZDiagnostics[] = {
     #undef DIAG
 };
 
-ZLog *_log(ZState *state, ZToken *tok, ZDiagCode code,
+ZLog *_log(ZWorkspace *ws, ZToken *tok, ZDiagCode code,
                  const char *src_file, int src_line, ...) {
     va_list args;
     va_start(args, src_line);
-    ZLog *log = vmakelog(state, ZDiagnostics[code].level,
-                         tok ? (char *)tokfilename(state, tok) : NULL,
+    ZLog *log = vmakelog(ws, ZDiagnostics[code].level,
+                         tok ? (char *)tokfilename(ws, tok) : NULL,
                          tok, src_file, src_line,
                          ZDiagnostics[code].message, args);
     va_end(args);
@@ -1074,7 +1093,7 @@ static bool isAbsolutePath(const char *path) {
     return path[0] && path[1] == ':' && (path[2] == '/' || path[2] == '\\');
 }
 
-static char *joinPath(Allocator *a, ZState *state, const char *dir, const char *module, const char *suffix) {
+static char *joinPath(Allocator *a, ZWorkspace *state, const char *dir, const char *module, const char *suffix) {
     usize len = strlen(dir) + 1 + strlen(module) + strlen(suffix) + 1;
     char *out = znalloc(a, char, len);
     if (*dir)   snprintf(out, len, "%s%c%s%s", dir, sep, module, suffix);
@@ -1082,12 +1101,12 @@ static char *joinPath(Allocator *a, ZState *state, const char *dir, const char *
     return out;
 }
 
-static char *packagesDir(Allocator *a, ZState *state) {
-    return joinPath(a, state, state->homePath ? state->homePath : "", ".zinc", "/packages");
+static char *packagesDir(Allocator *a, ZWorkspace *state) {
+    return joinPath(a, state, state->state->homePath ? state->state->homePath : "", ".zinc", "/packages");
 }
 
 /* Tries <dir>/<module>/lib.zn, then <dir>/<module>.zn. */
-static char *resolveIn(Allocator *a, ZState *state, const char *dir, const char *module) {
+static char *resolveIn(Allocator *a, ZWorkspace *state, const char *dir, const char *module) {
     char *path = joinPath(a, state, dir, module, "/" ENTRY_IMPORT_FILE ".zn");
     if (fileExists(path)) return path;
 
@@ -1103,7 +1122,7 @@ static char *resolveIn(Allocator *a, ZState *state, const char *dir, const char 
  *   3. ~/.zinc/packages/<module>/lib.zn or ~/.zinc/packages/<module>.zn
  * It returns null if none of them exists.
  * */
-char *resolveImport(Allocator *a, ZState *state, char *filename, const char *module) {
+char *resolveImport(Allocator *a, ZWorkspace *state, char *filename, const char *module) {
     if (isAbsolutePath(module)) return resolveIn(a, state, "", module);
 
     char *dir = ".";
@@ -1121,14 +1140,14 @@ char *resolveImport(Allocator *a, ZState *state, char *filename, const char *mod
     return resolveIn(a, state, packagesDir(a, state), module);
 }
 
-static void printLineHighlight(ZState *state, ZToken *tok, const char *color) {
+static void printLineHighlight(ZWorkspace *ws, ZToken *tok, const char *color) {
     if (!tok) return;
-    const char *lineStart = tokline(state, tok);
+    const char *lineStart = tokline(ws, tok);
     if (!lineStart) return;
 
     char num[32];
 
-    ZFile *f = zfile_get(state->fileTable, tok->file_id);
+    ZFile *f = zfile_get(ws->fileTable, tok->file_id);
     ZTokenPosition pos = zfile_getpos(f, tok->offset);
 
     snprintf(num, sizeof(num), "%u", pos.row);
@@ -1148,7 +1167,7 @@ static void printLineHighlight(ZState *state, ZToken *tok, const char *color) {
             putchar(*lineStart);
             lineStart++;
     }
-    lineStart = tokline(state, tok);
+    lineStart = tokline(ws, tok);
     putchar('\n');
 
 
@@ -1157,7 +1176,7 @@ static void printLineHighlight(ZState *state, ZToken *tok, const char *color) {
     putchar('|');
     printf("%s", color);
     u32 i = 1;
-    zsv tt = toksv(state, tok);
+    zsv tt = toksv(ws, tok);
     while (lineStart++ != tt.ptr) {
         putchar(' ');
         i++;
@@ -1169,56 +1188,56 @@ static void printLineHighlight(ZState *state, ZToken *tok, const char *color) {
         putchar('~');
     }
 
-    printf("%s\n", COLOR_RESET(state));
+    printf("%s\n", COLOR_RESET(ws));
 }
 
 ZDiagnostic get_diagnostics(ZDiagCode code) {
     return ZDiagnostics[code];
 }
 
-static void printLog(ZState *state, ZLog *log) {
+static void printLog(ZWorkspace *ws, ZLog *log) {
     if (log->filename) printf("  %s", log->filename);
-    if (state->cli.debug) {
+    if (ws->state->cli.debug) {
         printf("[%s:%d]", log->src_file, log->src_line);
     }
     printf(":");
 
     ZToken *t = log->token;
     if (t) {
-        ZFile *f = zfile_get(state->fileTable, t->file_id);
+        ZFile *f = zfile_get(ws->fileTable, t->file_id);
         ZTokenPosition pos = zfile_getpos(f, t->offset);
         printf("%u:%u: ", pos.row, pos.col);
     }
 
     printf("\n  %s%s%s%s",
-        COLOR_BOLD(state),
-        state->cli.noColor ? "" : colors[log->level],
+        COLOR_BOLD(ws),
+        ws->state->cli.noColor ? "" : colors[log->level],
         levels[log->level],
-        COLOR_RESET(state));
+        COLOR_RESET(ws));
 
     if (log->code != Z_DIAG_NONE)
         printf(
             "%s[%s]%s",
-            COLOR_BOLD(state),
+            COLOR_BOLD(ws),
             ZDiagnostics[log->code].code,
-            COLOR_RESET(state));
+            COLOR_RESET(ws));
     printf(": %s\n", log->message);
 
-    if (log->token) printLineHighlight(state, log->token, state->cli.noColor ? "" : colors[log->level]);
+    if (log->token) printLineHighlight(ws, log->token, ws->state->cli.noColor ? "" : colors[log->level]);
 
     /* Cause chain: each note may point at its own span. */
     for (usize i = 0; i < veclen(log->notes); i++) {
         ZLogNote *note = log->notes[i];
         printf("  %snote%s: %s\n",
-           COLOR_BOLD(state), COLOR_RESET(state), note->message
+           COLOR_BOLD(ws), COLOR_RESET(ws), note->message
         );
-        if (note->token) printLineHighlight(state, note->token, COLOR_BOLD(state));
+        if (note->token) printLineHighlight(ws, note->token, COLOR_BOLD(ws));
     }
 
     if (log->hint)
         printf(
             "  %shint%s: %s\n",
-            COLOR_BOLD(state), COLOR_RESET(state),
+            COLOR_BOLD(ws), COLOR_RESET(ws),
             log->hint);
 }
 
@@ -1228,14 +1247,14 @@ static bool hasErrors(vec(ZLog) logs) {
     return false;
 }
 
-bool canAdvance(ZState *state) {
+bool canAdvance(ZWorkspace *state) {
     vec(ZFile *) files = ft_files(state->fileTable);
     for (usize i = 0; i < veclen(files); i++)
         if (hasErrors(zfile_logs(files[i]))) return false;
     return !hasErrors(state->logs);
 }
 
-void printLogs(ZState *state) {
+void printLogs(ZWorkspace *state) {
     vec(ZFile *) files = ft_files(state->fileTable);
     for (usize f = 0; f < veclen(files); f++) {
         vec(ZLog) logs = zfile_logs(files[f]);
@@ -1258,7 +1277,7 @@ ZType *interpType   = NULL;
 ZRegion *rawRegion  = NULL;
 */
 
-void initPrimitiveTypes(ZState *state) {
+void initPrimitiveTypes(ZWorkspace *state) {
     if (state->consts.initialized) return;
     state->consts.initialized = true;
     /* Cached in globals and reused by every later state (the LSP makes one per

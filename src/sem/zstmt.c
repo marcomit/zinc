@@ -337,7 +337,7 @@ static void analyzeCapability(ZThreadSem *ctx, ZNode *curr) {
     }
 }
 
-static bool patternEq(ZState *state, ZVarDestructPattern *a, ZVarDestructPattern *b) {
+static bool patternEq(ZWorkspace *state, ZVarDestructPattern *a, ZVarDestructPattern *b) {
     if (!a && !b) return true;
     if (!a || !b) return false;
     if (a->type != b->type) return false;

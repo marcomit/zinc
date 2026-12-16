@@ -50,24 +50,45 @@ typedef struct {
 #define consts(state, var) ((state)->consts.var)
 
 typedef struct {
-    /* Options the frontend (lexer/parser/sem) reads: shared by every mode. */
-    bool            debug;
+    const char      *code;
+    const char      *message;
+    const char      *hint;
+    const ZLogLevel level;
+} ZDiagnostic;
 
+typedef ZMap(zsv, ZTokenType) ZKeywordMap;
+typedef struct {
+    ZMap(zsv, zstr) keys;
+    pthread_mutex_t mutex;
+} ZTokenMap;
+
+typedef struct {
+    bool            debug;
+    bool            noColor;
+
+#if Z_COMPILER
+    char            **argv;
+    bool            verbose;
+    bool            dumpAst;
+#endif
+
+    /* The number of concurrent jobs for the thread pool.
+     * if 0 the pool fetches the number of cpu. */
+    usize           jobs;
+} ZCliOptions;
+
+typedef struct {
+    /* Options the frontend (lexer/parser/sem) reads: shared by every mode. */
     bool            unusedVar;
     bool            unusedFunc;
     bool            unusedStruct;
 
     bool            noInject;
-    bool            noColor;
 
 #if Z_COMPILER
     char            *output;
-    char            **argv;
 
     bool            skipLLVMValidation;
-    bool            verbose;
-    bool            dumpAst;
-
     bool            nostdlib;
 
     char            optimizationLevel;
@@ -82,46 +103,28 @@ typedef struct {
     /* Extra arguments should be passed in the linker. */
     char            **extraArgs;
 #endif
+} ZBuildOptions;
 
-    /* The number of concurrent jobs for the thread pool.
-     * if 0 the pool fetches the number of cpu. */
-    usize jobs;
-} ZCliOptions;
-
-typedef struct {
-    const char      *code;
-    const char      *message;
-    const char      *hint;
-    const ZLogLevel level;
-} ZDiagnostic;
-
-typedef ZMap(zsv, ZTokenType) ZKeywordMap;
-typedef struct {
-    ZMap(zsv, zstr) keys;
-    pthread_mutex_t mutex;
-} ZTokenMap;
-
-struct ZState {
+struct ZWorkspace {
+    const char      *name;
+    ZState          *state;
     Allocator       *allocator;
+    int             group;
+
     ZFileTable      *fileTable;
     ZFile           *entryFile;
-    ZPool           *pool;
-    ZCliOptions     cli;
-    ZConsts         consts;
     vec(ZLog)       logs;
     ZPhase          currentPhase;
-    char            *currentPath;
-    char            *homePath;
-    ZKeywordMap     keywords;
-    vec(ZTokenMap)  tokens;
     bool            canAdvance;
+    ZBuildOptions   options;
+    ZConsts         consts;
+    ZNode           *langItems[Z_LANG_COUNT];
 
 #if Z_COMPILER
     /* Size of the pointer in bytes (used for usize/isize).
      * Initialized inside the code generator after creating the target.
      * */
     usize           pointerSize;
-
 
     /* opaque LLVMTargetMachineRef. */
     void            *targetMachine;
@@ -131,30 +134,33 @@ struct ZState {
 
     /* Triple used for codegen. */
     char            *resolvedTriple;
-#endif
 
-#if Z_COMPILER
     /* Indicates the start time of the current phase to calculate the diagnostics. */
     struct timespec phaseTime;
 #endif
+};
 
-    /* Save every 'here' call token such that the code generator build a
-     * 'SourceLocation' struct and zinc can use the location to show diagnostics.
-     * */
-    ZToken **sourceLocations;
-
-    ZNode **langItems;
-    ZType **reflected;
+struct ZState {
+    Allocator           *allocator;
+    ZPool               *pool;
+    ZCliOptions         cli;
+    char                *homePath;
+    ZKeywordMap         keywords;
+    vec(ZTokenMap)      tokens;
+    vec(ZWorkspace *)   workspaces;
+    int                 next_group;
 };
 
 #define ENTRY_IMPORT_FILE "lib"
 
-extern ZState *zActiveState;
+extern _Thread_local ZWorkspace *zActiveState;
 
+ZWorkspace *create_workspace(ZState *, const char *);
+void free_workspace(ZWorkspace *);
 ZState *makestate();
 void freestate(ZState *);
-bool canAdvance(ZState *);
-void initPrimitiveTypes(ZState *);
+bool canAdvance(ZWorkspace *);
+void initPrimitiveTypes(ZWorkspace *);
 zstr put_ident(ZState *, zsv, u64);
 
 char *readfile(Allocator *, char *);
@@ -164,21 +170,21 @@ char *zstrndup(Allocator *, char *, usize);
 char *mangler(const char *[]);
 char *manglerA(const char *[]);
 
-char *resolveImport(Allocator *, ZState *, char *, const char *);
+char *resolveImport(Allocator *, ZWorkspace *, char *, const char *);
 // bool visit(ZState *, char *);
 // void undoVisit(ZState *);
 
-void _error  (ZState *, ZToken *, const char *, int, const char *, ...);
-void _warning(ZState *, ZToken *, const char *, int, const char *, ...);
-void _info   (ZState *, ZToken *, const char *, int, const char *, ...);
-void _debug  (ZState *, ZToken *, const char *, int, const char *, ...);
+void _error  (ZWorkspace *, ZToken *, const char *, int, const char *, ...);
+void _warning(ZWorkspace *, ZToken *, const char *, int, const char *, ...);
+void _info   (ZWorkspace *, ZToken *, const char *, int, const char *, ...);
+void _debug  (ZWorkspace *, ZToken *, const char *, int, const char *, ...);
 
 #define error(state, tok, ...)   _error  (state, tok, __FILE__, __LINE__, __VA_ARGS__)
 #define warning(state, tok, ...) _warning(state, tok, __FILE__, __LINE__, __VA_ARGS__)
 #define info(state, tok, ...)    _info   (state, tok, __FILE__, __LINE__, __VA_ARGS__)
 #define debug(state, tok, ...)   _debug  (state, tok, __FILE__, __LINE__, __VA_ARGS__)
 
-ZLog *_log(ZState *, ZToken *, ZDiagCode, const char *, int, ...);
+ZLog *_log(ZWorkspace *, ZToken *, ZDiagCode, const char *, int, ...);
 ZLog *emitHint  (ZLog *, const char *, ...);
 ZLog *emitNote  (ZLog *, ZToken *, const char *, ...);
 
@@ -186,7 +192,7 @@ ZLog *emitNote  (ZLog *, ZToken *, const char *, ...);
     _log(state, tok, code, __FILE__, __LINE__, ##__VA_ARGS__)
 
 ZDiagnostic get_diagnostics(ZDiagCode code);
-void printLogs(ZState *);
+void printLogs(ZWorkspace *);
 bool hasMask(ZNode *, u16);
 
 #endif // ZSTATE_H

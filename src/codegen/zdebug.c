@@ -19,7 +19,6 @@ extern _Thread_local ZMIRTypeRef i64Type;
 extern _Thread_local ZMIRTypeRef f32Type;
 extern _Thread_local ZMIRTypeRef f64Type;
 
-extern ZNode *LangItems[Z_LANG_COUNT];
 
 
 void emitRuntimeDebugPrint(ZCodegen *ctx, ZToken *tok, const char *message) {
@@ -77,7 +76,7 @@ void emitRuntimeError(ZCodegen *ctx, ZToken *tok, const char *message) {
 void emitBoundCheck(ZCodegen *ctx, ZToken *tok, ZMIRValueRef index,
         ZMIRTypeRef arrType,
         ZMIRValueRef ptr) {
-    if (ctx->state->cli.mode != Z_MODE_DEBUG) return;
+    if (ctx->state->options.mode != Z_MODE_DEBUG) return;
 
 
     ZMIRValueRef lenPtr = ZMIRBuildStructGEP2(
@@ -107,7 +106,7 @@ void emitBoundCheck(ZCodegen *ctx, ZToken *tok, ZMIRValueRef index,
  * The memory will be zeroed only in debug mode.
  * */
 void initializeMemoryToZero(ZCodegen *ctx, ZMIRValueRef value, ZMIRTypeRef type) {
-    if (ctx->state->cli.mode != Z_MODE_DEBUG) return;
+    if (ctx->state->options.mode != Z_MODE_DEBUG) return;
     ZMIRBuildMemSet(
         ctx->builder, value,
         ZMIRConstInt(i8Type, 0, 0),
