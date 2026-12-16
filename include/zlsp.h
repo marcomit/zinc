@@ -41,7 +41,7 @@ struct LspContext {
     vec(LspModule *)    modules;
     vec(LspDocument)    documents;
     Allocator           *allocator;
-    ZState              *state;
+    ZWorkspace              *state;
 };
 
 struct LspResponse {

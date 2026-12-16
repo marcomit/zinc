@@ -176,11 +176,11 @@ void lsp_analyze(LspContext *ctx, const char *uri, char *text, int version) {
     const char *path = uri_path(uri);
     store_document(ctx, path, text, version);
 
-    ZState *prev        = ctx->state;
+    ZWorkspace *prev    = ctx->state;
     if (!prev) return;
-    ZState *state       = makestate();
+    ZWorkspace *state   = create_workspace(makestate(), NULL);
     if (!state) return;
-    state->pool         = prev->pool;
+    state->state->pool  = prev->state->pool;
 
     Allocator *prevA    = useAllocator(state->allocator);
     initPrimitiveTypes(state);
@@ -208,7 +208,7 @@ void lsp_analyze(LspContext *ctx, const char *uri, char *text, int version) {
     publish_diagnostics(ctx, uri, version);
 
     useAllocator(prevA);
-    freestate(prev);
+    freestate(prev->state);
 }
 
 typedef struct {

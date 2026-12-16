@@ -125,7 +125,7 @@ ZType *resolveLiteralType(ZThreadSem *ctx, ZToken *curr, ZType *inferred) {
         break;
     }
     case TOK_STREAM: {
-        ZNode *intstr = LangItems[Z_LANG_INTERPOLATED_STRING];
+        ZNode *intstr = ctx->state->langItems[Z_LANG_INTERPOLATED_STRING];
         if (!intstr) {
             zlog(ctx->state, curr, Z00AA);
             return NULL;
@@ -332,7 +332,7 @@ static ZNode *resolveStaticFuncTable(ZThreadSem *ctx,
  * facets are looked up as if it were `*Type`. */
 static inline ZType *resolveOperand(ZThreadSem *ctx, ZType *obj) {
     if (!obj || obj->kind != Z_TYPE_TYPE) return obj;
-    ZNode *info = LangItems[Z_LANG_TYPE_INFO];
+    ZNode *info = ctx->state->langItems[Z_LANG_TYPE_INFO];
     if (!info || !info->resolved) return obj;
     ZType *ptr  = makeTypeThread(ctx, Z_TYPE_POINTER);
     ptr->base   = info->resolved;
@@ -1265,7 +1265,7 @@ static ZType *resolveUnwrap(ZThreadSem *ctx, ZNode *curr, ZType *inferred) {
 }
 
 static ZType *resolveInterpolation(ZThreadSem *ctx, ZNode *curr, ZType *inferred) {
-    ZNode *writable = LangItems[Z_LANG_WRITABLE];
+    ZNode *writable = ctx->state->langItems[Z_LANG_WRITABLE];
     ZType *strType = consts(ctx->state, strType);
     if (veclen(curr->interpolation) == 1 && typesEqual(inferred, strType)) {
         if (typesEqual(inferred, strType))
@@ -1298,7 +1298,7 @@ static ZType *resolveInterpolation(ZThreadSem *ctx, ZNode *curr, ZType *inferred
         case Z_INTERP_LIT: break;
         }
     }
-    ZNode *intstr = LangItems[Z_LANG_INTERPOLATED_STRING];
+    ZNode *intstr = ctx->state->langItems[Z_LANG_INTERPOLATED_STRING];
     if (!intstr) {
         zlog(ctx->state, curr->tok, Z00AA);
         return NULL;

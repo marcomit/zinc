@@ -8,7 +8,6 @@
 #include "zvec.h"
 #include "zvisit.h"
 
-extern ZNode *LangItems[Z_LANG_COUNT];
 
 static inline bool isTypeKind(ZType *t, ZTypeKind kind) {
     return t && t->kind == kind;
@@ -58,7 +57,7 @@ ZSymbol *makeRawSymbol(Allocator *allocator, ZSymType kind, ZToken *name, ZType 
 ZToken *makeTokenThread(ZThreadSem *ctx, ZTokenType type, ZToken *at);
 ZType *makeTypeThread(ZThreadSem *ctx, ZTypeKind kind);
 ZScope *makescope(Allocator *allocator, ZScope *parent, ZNode *node);
-ZSemantic *makesemantic(ZState *state);
+ZSemantic *makesemantic(ZWorkspace *state);
 ZSymbol *makesymbol(Allocator *allocator, ZSymType kind);
 ZThreadSem *makethreadsem(ZSemantic *ctx, ZScope *current, ZNode *root);
 ZCapability *putCapability(ZThreadSem *ctx, ZNode *var);

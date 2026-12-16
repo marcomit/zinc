@@ -809,7 +809,7 @@ static ZNode *parseModule(ZParser *parser) {
     root->module.root       = NULL;
     root->module.file       = parser->file;
 
-    if (!parser->state->cli.noInject) {
+    if (!parser->state->options.noInject) {
         ZNode *prelude = injectPrelude(parser);
         vecpush(root->module.root, prelude);
     }
@@ -895,13 +895,13 @@ static void pool_worker(ZTaskCtx *task_ctx) {
     set_current_file(prevFile);
 }
 
-void parseFile(Allocator *a, ZState *state, ZFile *file) {
+void parseFile(Allocator *a, ZWorkspace *state, ZFile *file) {
     ZParser *parser     = makeparser(a, state, file);
-    pool_submit(state->pool, pool_worker, parser);
+    pool_submit(state->state->pool, state->group, pool_worker, parser);
 }
 
-void zparse(ZState *state, ZFile *file) {
+void zparse(ZWorkspace *state, ZFile *file) {
     state->currentPhase = Z_PHASE_SYNTAX;
     parseFile(state->allocator, state, file);
-    pool_wait(state->pool);
+    pool_wait(state->state->pool, state->group);
 }

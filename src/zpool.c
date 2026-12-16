@@ -4,6 +4,7 @@
 typedef struct {
     ZTaskFn     func;
     void        *ctx;
+    usize       group;
 } ZTask;
 
 typedef struct {
@@ -102,17 +103,17 @@ ZPool *pool_create(Allocator *allocator, usize max_jobs) {
     return pool;
 }
 
-void pool_submit(ZPool *pool, ZTaskFn func, void *ctx) {
+void pool_submit(ZPool *pool, int group, ZTaskFn func, void *ctx) {
     pthread_mutex_lock(&pool->mutex);
     vecpushwith(pool->tasks, ((ZTask){
-        .func = func, .ctx = ctx
+        .func = func, .ctx = ctx, .group = group
     }), pool->allocator);
     pool->pending++;
     pthread_cond_signal(&pool->not_empty);
     pthread_mutex_unlock(&pool->mutex);
 }
 
-void pool_wait(ZPool *pool) {
+void pool_wait(ZPool *pool, int group) {
     pthread_mutex_lock(&pool->mutex);
     while (pool->pending > 0) pthread_cond_wait(&pool->all_done, &pool->mutex);
     pthread_mutex_unlock(&pool->mutex);

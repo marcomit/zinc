@@ -242,7 +242,7 @@ static bool is_absolute_path(const char *path) {
     return path[0] && path[1] == ':' && (path[2] == '/' || path[2] == '\\');
 }
 
-static char *join_path(ZState *state, const char *dir, const char *module, const char *suffix) {
+static char *join_path(ZWorkspace *state, const char *dir, const char *module, const char *suffix) {
     usize len = strlen(dir) + 1 + strlen(module) + strlen(suffix) + 1;
     char *out = znalloc(state->allocator, char, len);
     if (*dir)   snprintf(out, len, "%s%c%s%s", dir, sep, module, suffix);
@@ -250,12 +250,12 @@ static char *join_path(ZState *state, const char *dir, const char *module, const
     return out;
 }
 
-static char *packages_dir(ZState *state) {
-    return join_path(state, state->homePath ? state->homePath : "", ".zinc", "/packages");
+static char *packages_dir(ZWorkspace *state) {
+    return join_path(state, state->state->homePath ? state->state->homePath : "", ".zinc", "/packages");
 }
 
 /* Tries <dir>/<module>/lib.zn, then <dir>/<module>.zn. */
-static char *resolve_in(ZState *state, const char *dir, const char *module) {
+static char *resolve_in(ZWorkspace *state, const char *dir, const char *module) {
     char *path = join_path(state, dir, module, "/" ENTRY_IMPORT_FILE ".zn");
     if (file_exists(path)) return path;
 
@@ -271,7 +271,7 @@ static char *resolve_in(ZState *state, const char *dir, const char *module) {
  *   3. ~/.zinc/packages/<module>/lib.zn or ~/.zinc/packages/<module>.zn
  * It returns null if none of them exists.
  * */
-char *resolve_import(ZState *state, const char *filename, const char *module) {
+char *resolve_import(ZWorkspace *state, const char *filename, const char *module) {
     if (is_absolute_path(module)) return resolve_in(state, "", module);
 
     char *dir = ".";

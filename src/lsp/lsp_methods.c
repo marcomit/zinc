@@ -52,7 +52,7 @@ void lsp_notify(Allocator *allocator, const char *method, Json *params) {
 void publish_diagnostics(LspContext *ctx, const char *uri, int version) {
     Allocator *a = getTempAllocator();
     Json *diags = JsonList(a, NULL);
-    ZState *state = ctx->state;
+    ZWorkspace *state = ctx->state;
 
     const char *filename = strncmp(uri, "file://", 7) == 0 ? uri + 7 : uri;
     ZFile *f = ft_get(ctx->state->fileTable, filename);
@@ -219,8 +219,8 @@ LspResponse *lsp_initialize(LspContext *ctx) {
 
 LspResponse *lsp_shutdown(LspContext *ctx) {
     if (ctx->state) {
-        pool_destroy(ctx->state->pool);
-        freestate(ctx->state);
+        pool_destroy(ctx->state->state->pool);
+        freestate(ctx->state->state);
         ctx->state = NULL;
     }
     ctx->modules = NULL;

@@ -104,9 +104,9 @@ int main(void) {
     Allocator *allocator = getArenaAllocator();
     LspContext *ctx = copy(allocator, ((LspContext){
         .allocator  = allocator,
-        .state      = makestate()
+        .state      = create_workspace(makestate(), NULL)
     }));
-    ctx->state->pool = pool_create(allocator, 0);
+    ctx->state->state->pool = pool_create(allocator, 0);
 
     for (;;) {
         size_t len = 0;
@@ -122,8 +122,8 @@ int main(void) {
     }
 
     if (ctx->state) {
-        pool_destroy(ctx->state->pool);
-        freestate(ctx->state);
+        pool_destroy(ctx->state->state->pool);
+        freestate(ctx->state->state);
     }
     adestroy(ctx->allocator);
 

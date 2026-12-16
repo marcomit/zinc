@@ -103,8 +103,8 @@ typedef struct {
 } ZLog;
 
 
-ZToken **ztokenize(Allocator *, ZState *, ZFile *);
-ZToken **ztokenizeSource(Allocator *, ZState *, char *);
+ZToken **ztokenize(Allocator *, ZWorkspace *, ZFile *);
+ZToken **ztokenizeSource(Allocator *, ZWorkspace *, char *);
 ZToken *maketoken(Allocator *, ZTokenType, u32 file_id, u32 offset, u32 len);
 ZToken *makeident(Allocator *, char *content, u32 file_id, u32 offset);
 ZTokenStream *maketokstream(Allocator *, ZToken **, ZTokenStream *);
@@ -116,11 +116,11 @@ u32 hashtoken(ZToken *);
 
 char *stoken(ZToken *);
 char *tokname(ZTokenType);
-ZFile *tokfile(ZState *, ZToken *);
-const char *tokfilename(ZState *, ZToken *);
-const char *toksource(ZState *, ZToken *);
-const char *tokline(ZState *, ZToken *);
-zsv toksv(ZState *, ZToken *);
+ZFile *tokfile(ZWorkspace *, ZToken *);
+const char *tokfilename(ZWorkspace *, ZToken *);
+const char *toksource(ZWorkspace *, ZToken *);
+const char *tokline(ZWorkspace *, ZToken *);
+zsv toksv(ZWorkspace *, ZToken *);
 u32 tokcol(ZToken *);
 void printToken(ZToken *);
 void printTokens(ZToken **);

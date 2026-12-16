@@ -24,7 +24,7 @@ typedef ZMap(ZMIRBasicBlockRef, LLVMBasicBlockRef)  BlockMap;
 typedef ZMap(ZMIRBasicBlockRef, bool)               BlockSet;
 
 typedef struct {
-    ZState          *state;
+    ZWorkspace          *state;
     LLVMContextRef  ctx;
     LLVMModuleRef   mod;
     LLVMBuilderRef  builder;
@@ -517,13 +517,13 @@ static void buildOptPipeline(char level, char *buf, usize bufsize) {
     else                 snprintf(buf, bufsize, "default<O%c>", lvl);
 }
 
-static inline char optLevel(ZState *state) {
-    return state->cli.optimizationLevel ? state->cli.optimizationLevel : '2';
+static inline char optLevel(ZWorkspace *state) {
+    return state->options.optimizationLevel ? state->options.optimizationLevel : '2';
 }
 
 /* The target triple, always copied into the state arena so callers never free it. */
-static char *targetTriple(ZState *state) {
-    if (state->cli.targetTriple) return zstrdup(state->allocator, state->cli.targetTriple);
+static char *targetTriple(ZWorkspace *state) {
+    if (state->options.targetTriple) return zstrdup(state->allocator, state->options.targetTriple);
 
     char *host   = LLVMGetDefaultTargetTriple();
     char *triple = zstrdup(state->allocator, host);
@@ -531,14 +531,14 @@ static char *targetTriple(ZState *state) {
     return triple;
 }
 
-bool initTargetMachine(ZState *state) {
+bool initTargetMachine(ZWorkspace *state) {
     LLVMInitializeAllTargetInfos();
     LLVMInitializeAllTargets();
     LLVMInitializeAllTargetMCs();
     LLVMInitializeAllAsmParsers();
     LLVMInitializeAllAsmPrinters();
 
-    bool hostTriple = (state->cli.targetTriple == NULL);
+    bool hostTriple = (state->options.targetTriple == NULL);
     char *triple    = targetTriple(state);
 
     LLVMTargetRef target;
@@ -549,8 +549,8 @@ bool initTargetMachine(ZState *state) {
         return false;
     }
 
-    const char *cpu         = state->cli.targetCPU      ? state->cli.targetCPU      : "generic";
-    const char *features    = state->cli.targetFeatures ? state->cli.targetFeatures : "";
+    const char *cpu         = state->options.targetCPU      ? state->options.targetCPU      : "generic";
+    const char *features    = state->options.targetFeatures ? state->options.targetFeatures : "";
     LLVMRelocMode reloc     = hostTriple                ? LLVMRelocPIC          : LLVMRelocStatic;
 
     LLVMTargetMachineRef machine = LLVMCreateTargetMachine(
@@ -574,7 +574,7 @@ bool initTargetMachine(ZState *state) {
     return true;
 }
 
-void disposeTargetMachine(ZState *state) {
+void disposeTargetMachine(ZWorkspace *state) {
     if (!state->targetMachine) return;
     LLVMDisposeTargetMachine((LLVMTargetMachineRef)state->targetMachine);
     state->targetMachine = NULL;
@@ -582,8 +582,8 @@ void disposeTargetMachine(ZState *state) {
 
 /* ========== Emission ========== */
 
-static inline void printPhase(ZState *state, const char *phase) {
-    if (!state->cli.verbose) return;
+static inline void printPhase(ZWorkspace *state, const char *phase) {
+    if (!state->state->cli.verbose) return;
     const char *format;
     float elapsed = timer_elapsed(state->phaseTime, &format);
     printf(
@@ -592,9 +592,9 @@ static inline void printPhase(ZState *state, const char *phase) {
         phase, COLOR_RESET(state), elapsed, format);
 }
 
-static bool emitObjectFile(ZState *state, LLVMModuleRef mod,
+static bool emitObjectFile(ZWorkspace *state, LLVMModuleRef mod,
         const char *filename, LLVMCodeGenFileType fileType) {
-    if (state->cli.verbose) timer_start(&state->phaseTime);
+    if (state->state->cli.verbose) timer_start(&state->phaseTime);
 
     LLVMTargetMachineRef machine = (LLVMTargetMachineRef)state->targetMachine;
     char optlvl = optLevel(state);
@@ -614,7 +614,7 @@ static bool emitObjectFile(ZState *state, LLVMModuleRef mod,
     }
 
     bool ok;
-    if (state->cli.ltoMode != Z_LTO_OFF) {
+    if (state->options.ltoMode != Z_LTO_OFF) {
         ok = (LLVMWriteBitcodeToFile(mod, filename) == 0);
         if (!ok) zlog(state, NULL, Z4016, filename);
     } else {
@@ -632,8 +632,8 @@ static bool emitObjectFile(ZState *state, LLVMModuleRef mod,
 
 /* ========== Linking ========== */
 
-static bool verifyModule(ZState *state, LLVMModuleRef mod) {
-    if (state->cli.skipLLVMValidation) return true;
+static bool verifyModule(ZWorkspace *state, LLVMModuleRef mod) {
+    if (state->options.skipLLVMValidation) return true;
 
     char *errmsg = NULL;
     bool invalid = LLVMVerifyModule(mod, LLVMReturnStatusAction, &errmsg);
@@ -646,7 +646,7 @@ static bool verifyModule(ZState *state, LLVMModuleRef mod) {
 }
 
 /* Lower one ZMIR module, verify it and link it into `dest`. */
-static void linkModule(ZState *state, LLVMModuleRef dest, LLVMContextRef ctx, ZMIRModuleRef mir) {
+static void linkModule(ZWorkspace *state, LLVMModuleRef dest, LLVMContextRef ctx, ZMIRModuleRef mir) {
     if (!mir) return;
 
     LLVMModuleRef mod = zmir2llvm(ctx, mir);
@@ -668,7 +668,7 @@ static void linkModule(ZState *state, LLVMModuleRef dest, LLVMContextRef ctx, ZM
     }
 }
 
-static LLVMModuleRef mergeModules(ZState *state, LLVMContextRef ctx,
+static LLVMModuleRef mergeModules(ZWorkspace *state, LLVMContextRef ctx,
         ZMIRModuleRef *modules, const char *output) {
     LLVMModuleRef dest = LLVMModuleCreateWithNameInContext(
         output ? output : "a.out", ctx);
@@ -681,8 +681,8 @@ static LLVMModuleRef mergeModules(ZState *state, LLVMContextRef ctx,
     return dest;
 }
 
-static int linkExecutable(ZState *state, LLVMModuleRef mod, const char *output) {
-    const char *objext = (state->cli.ltoMode != Z_LTO_OFF) ? ".tmp.bc" : ".tmp.o";
+static int linkExecutable(ZWorkspace *state, LLVMModuleRef mod, const char *output) {
+    const char *objext = (state->options.ltoMode != Z_LTO_OFF) ? ".tmp.bc" : ".tmp.o";
     size_t objnameLen = strlen(output) + strlen(objext) + 1;
     char *objfile = malloc(objnameLen);
     if (!objfile) {
@@ -710,10 +710,10 @@ static int linkExecutable(ZState *state, LLVMModuleRef mod, const char *output) 
     }
 #endif
 
-    if (state->cli.verbose) timer_start(&state->phaseTime);
+    if (state->state->cli.verbose) timer_start(&state->phaseTime);
 
-    int ret = zinc_lld_link(state->cli.nostdlib, objfile, output,
-            (const char**)state->cli.extraArgs, veclen(state->cli.extraArgs));
+    int ret = zinc_lld_link(state->options.nostdlib, objfile, output,
+            (const char**)state->options.extraArgs, veclen(state->options.extraArgs));
 
     printPhase(state, "LLD Linker: ");
 
@@ -727,29 +727,29 @@ static int linkExecutable(ZState *state, LLVMModuleRef mod, const char *output) 
     return ret;
 }
 
-void zcompile(ZState *state, const char *output) {
+void zcompile(ZWorkspace *state, const char *output) {
 
-    if (state->cli.verbose) timer_start(&state->phaseTime);
+    if (state->state->cli.verbose) timer_start(&state->phaseTime);
     ZMIRModuleRef *modules = zgenModules(state);
     printPhase(state, "ZMIR IR:    ");
 
     if (!canAdvance(state)) return;
-    if (state->cli.verbose) timer_start(&state->phaseTime);
+    if (state->state->cli.verbose) timer_start(&state->phaseTime);
     LLVMContextRef ctx = LLVMContextCreate();
-    LLVMModuleRef mod  = mergeModules(state, ctx, modules, state->cli.output);
+    LLVMModuleRef mod  = mergeModules(state, ctx, modules, state->options.output);
     printPhase(state, "LLVM IR:    ");
 
     if (!canAdvance(state)) goto end;
 
-    if (state->cli.emit == Z_EMIT_EXE && !state->cli.nostdlib &&
+    if (state->options.emit == Z_EMIT_EXE && !state->options.nostdlib &&
         !LLVMGetNamedFunction(mod, "main")) {
         zlog(state, NULL, Z401B);
     }
 
-    if (state->cli.verbose) timer_start(&state->phaseTime);
+    if (state->state->cli.verbose) timer_start(&state->phaseTime);
     char *errmsg = NULL;
 
-    if (!state->cli.skipLLVMValidation && LLVMVerifyModule(mod, LLVMReturnStatusAction, &errmsg)) {
+    if (!state->options.skipLLVMValidation && LLVMVerifyModule(mod, LLVMReturnStatusAction, &errmsg)) {
         zlog(state, NULL, Z401C, errmsg);
         LLVMDisposeMessage(errmsg);
         goto end;
@@ -757,7 +757,7 @@ void zcompile(ZState *state, const char *output) {
     LLVMDisposeMessage(errmsg);
     printPhase(state, "Verify:     ");
 
-    switch (state->cli.emit) {
+    switch (state->options.emit) {
     case Z_EMIT_IR:
         if (!output) output = "output.ll";
         if (LLVMPrintModuleToFile(mod, output, &errmsg)) {

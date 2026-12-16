@@ -68,10 +68,10 @@ static struct option long_options[] = {
     {NULL,                      0,                  NULL,   0                       }
 };
 
-static ZErrorCode compile   (ZState *);
-static ZErrorCode run       (ZState *);
-static ZErrorCode version   (ZState *);
-static ZErrorCode help      (ZState *);
+static ZErrorCode compile   (ZWorkspace *);
+static ZErrorCode run       (ZWorkspace *);
+static ZErrorCode version   (ZWorkspace *);
+static ZErrorCode help      (ZWorkspace *);
 
 static const ZCliCommand ZCommands[] = {
     { "build",      "Compile a source file",    long_options,   1, 1,   compile,    NULL, Z_CMD_NEEDS_INPUT },
@@ -113,14 +113,14 @@ void usage(char *program) {
     );
 }
 
-static void printAllocation(ZState *state) {
-    if (!state->cli.verbose) return;
+static void printAllocation(ZWorkspace *state) {
+    if (!state->state->cli.verbose) return;
 
     double used = arenaLength(state->allocator->ctx);
     double allocated = arenaSize(state->allocator->ctx);
 
     usize pool_used = 0, pool_size = 0;
-    pool_allocator_stats(state->pool, &pool_used, &pool_size);
+    pool_allocator_stats(state->state->pool, &pool_used, &pool_size);
 
     used += (double)pool_used;
     allocated += (double)pool_size;
@@ -151,30 +151,30 @@ static void printAllocation(ZState *state) {
     );
 }
 
-static void initState(ZState *state) {
-    char *filename = state->cli.argv[0];
-    if (!state->cli.output) {
+static void initState(ZWorkspace *state) {
+    char *filename = state->state->cli.argv[0];
+    if (!state->options.output) {
         char *copy = zstrdup(state->allocator, filename);
 
         char *base = basename(copy);
         char *dot = strrchr(base, '.');
         if (dot) *dot = '\0';
-        state->cli.output = base;
+        state->options.output = base;
     }
 
     state->entryFile = ft_insert(state->allocator, state->fileTable, filename, NULL);
 }
 
-static ZErrorCode pipeline(ZState *state) {
+static ZErrorCode pipeline(ZWorkspace *state) {
     initState(state);
-    if (state->cli.verbose) timer_start(&state->phaseTime);
+    if (state->state->cli.verbose) timer_start(&state->phaseTime);
 
     if (!state->entryFile) {
-        zlog(state, NULL, Z1009, state->cli.argv[0], strerror(errno));
+        zlog(state, NULL, Z1009, state->state->cli.argv[0], strerror(errno));
         return Z_LEXICAL_ERROR;
     }
 
-    state->pool = pool_create(state->allocator, state->cli.jobs);
+    state->state->pool = pool_create(state->state->allocator, state->state->cli.jobs);
     if (!initTargetMachine(state)) return Z_CODEGEN_ERROR;
     initPrimitiveTypes(state);
 
@@ -183,14 +183,14 @@ static ZErrorCode pipeline(ZState *state) {
     if (!canAdvance(state)) return Z_SYNTAX_ERROR;
     zanalyze(state);
 
-    if (state->cli.dumpAst) {
+    if (state->state->cli.dumpAst) {
         ZNode *root = zfile_root(state->entryFile);
         printNode(root, 0);
     }
 
     if (!canAdvance(state)) return Z_SEMANTIC_ERROR;
 
-    if (state->cli.verbose) {
+    if (state->state->cli.verbose) {
         const char *format;
         double elapsed = timer_elapsed(state->phaseTime, &format);
         printf(
@@ -202,20 +202,20 @@ static ZErrorCode pipeline(ZState *state) {
             elapsed, format);
     }
 
-    zcompile(state, state->cli.output);
+    zcompile(state, state->options.output);
 
     if (!canAdvance(state)) return Z_CODEGEN_ERROR;
 
-    if (state->cli.verbose) printAllocation(state);
+    if (state->state->cli.verbose) printAllocation(state);
 
     return Z_OK;
 }
 
-static ZErrorCode run(ZState *state) {
+static ZErrorCode run(ZWorkspace *state) {
     return pipeline(state);
 }
 
-static ZErrorCode compile(ZState *state) {
+static ZErrorCode compile(ZWorkspace *state) {
     struct timespec start;
     timer_start(&start);
 
@@ -237,13 +237,13 @@ static ZErrorCode compile(ZState *state) {
     return res;
 }
 
-static ZErrorCode version(ZState *state) {
+static ZErrorCode version(ZWorkspace *state) {
     (void)state;
     printf("v" ZINC_VERSION "\n");
     return Z_OK;
 }
 
-static ZErrorCode help(ZState *state) {
+static ZErrorCode help(ZWorkspace *state) {
     (void)state;
     usage("");
     return Z_OK;
@@ -271,7 +271,7 @@ const ZCliCommand *getCmd(int *argc, char ***argv) {
     return res;
 }
 
-bool loadOptions(ZState *state, const ZCliCommand *cmd, int argc, char **argv) {
+bool loadOptions(ZWorkspace *state, const ZCliCommand *cmd, int argc, char **argv) {
     int opt;
     /* Leading '+' disables argv permutation (POSIX mode): getopt stops at the
      * first non-option and returns -1 with optind pointing at it. We collect
@@ -284,8 +284,8 @@ bool loadOptions(ZState *state, const ZCliCommand *cmd, int argc, char **argv) {
         opt = getopt_long(argc, argv, "+dvo:l:L:O:", cmd->options, NULL);
         if (opt == -1) {
             if (optind < argc) {
-                if ((int)veclen(state->cli.argv) < cmd->maxArgs)
-                    vecpush(state->cli.argv, argv[optind]);
+                if ((int)veclen(state->state->cli.argv) < cmd->maxArgs)
+                    vecpush(state->state->cli.argv, argv[optind]);
                 optind++;
             }
             continue;
@@ -296,7 +296,7 @@ bool loadOptions(ZState *state, const ZCliCommand *cmd, int argc, char **argv) {
             char *lib = znalloc(state->allocator, char, len);
             snprintf(lib, len, "-L%s", optarg);
             lib[len-1] = '\0';
-            vecpush(state->cli.extraArgs, lib);
+            vecpush(state->options.extraArgs, lib);
             break;
         }
         case 'l': {
@@ -304,14 +304,14 @@ bool loadOptions(ZState *state, const ZCliCommand *cmd, int argc, char **argv) {
             char *lib = znalloc(state->allocator, char, len);
             snprintf(lib, len, "-l%s", optarg);
             lib[len-1] = '\0';
-            vecpush(state->cli.extraArgs, lib);
+            vecpush(state->options.extraArgs, lib);
             break;
         }
-        case 'o':   SET_ARG(state->cli.output, "Output file");  break;
+        case 'o':   SET_ARG(state->options.output, "Output file");  break;
         case 'd':
-            SET_FLAG(state->cli.debug, "Debug mode");
-            state->cli.optimizationLevel = '0';
-            state->cli.mode = Z_MODE_DEBUG;
+            SET_FLAG(state->state->cli.debug, "Debug mode");
+            state->options.optimizationLevel = '0';
+            state->options.mode = Z_MODE_DEBUG;
             break;
         case 'O': {
             char lvl = optarg[0];
@@ -320,31 +320,31 @@ bool loadOptions(ZState *state, const ZCliCommand *cmd, int argc, char **argv) {
                 usage(argv[0]);
                 return false;
             }
-            state->cli.optimizationLevel = lvl;
+            state->options.optimizationLevel = lvl;
             break;
         }
         case OPT_EMIT:
-            if      (strcmp(optarg, "ir")   == 0) state->cli.emit = Z_EMIT_IR;
-            else if (strcmp(optarg, "obj")  == 0) state->cli.emit = Z_EMIT_OBJ;
-            else if (strcmp(optarg, "asm")  == 0) state->cli.emit = Z_EMIT_ASM;
-            else if (strcmp(optarg, "exe")  == 0) state->cli.emit = Z_EMIT_EXE;
+            if      (strcmp(optarg, "ir")   == 0) state->options.emit = Z_EMIT_IR;
+            else if (strcmp(optarg, "obj")  == 0) state->options.emit = Z_EMIT_OBJ;
+            else if (strcmp(optarg, "asm")  == 0) state->options.emit = Z_EMIT_ASM;
+            else if (strcmp(optarg, "exe")  == 0) state->options.emit = Z_EMIT_EXE;
             break;
-        case 'v':                       SET_FLAG(state->cli.verbose,            "Verbose");                 break;
-        case OPT_UNUSED_FUNC:           SET_FLAG(state->cli.unusedFunc,         "Unused function flag");    break;
-        case OPT_UNUSED_VAR:            SET_FLAG(state->cli.unusedVar,          "Unused variable flag");    break;
-        case OPT_UNUSED_STRUCT:         SET_FLAG(state->cli.unusedStruct,       "Unused struct flag");      break;
-        case OPT_SKIP_LLVM_VALIDATION:  SET_FLAG(state->cli.skipLLVMValidation, "Skip llvm validation");    break;
-        case OPT_NOSTDLIB:              SET_FLAG(state->cli.nostdlib,           "No libc");                 break;
-        case OPT_DUMP_AST:              SET_FLAG(state->cli.dumpAst,            "Dump ast");                break;
-        case OPT_NOINJECT:              SET_FLAG(state->cli.noInject,           "No inject");               break;
-        case OPT_NOCOLOR:               SET_FLAG(state->cli.noColor,            "No color");                break;
-        case OPT_XLINKER:               vecpush(state->cli.extraArgs, zstrdup(state->allocator, optarg));   break;
-        case OPT_RELEASE:               state->cli.optimizationLevel = '2';                                 break;
-        case OPT_RELEASE_FAST:          state->cli.optimizationLevel = '3';                                 break;
-        case OPT_RELEASE_SMALL:         state->cli.optimizationLevel = 's';                                 break;
-        case OPT_TARGET:                state->cli.targetTriple = optarg;                                   break;
-        case OPT_MCPU:                  state->cli.targetCPU = optarg;                                      break;
-        case OPT_MFEATURES:             state->cli.targetFeatures = optarg;                                 break;
+        case 'v':                       SET_FLAG(state->state->cli.verbose,            "Verbose");                 break;
+        case OPT_UNUSED_FUNC:           SET_FLAG(state->options.unusedFunc,         "Unused function flag");    break;
+        case OPT_UNUSED_VAR:            SET_FLAG(state->options.unusedVar,          "Unused variable flag");    break;
+        case OPT_UNUSED_STRUCT:         SET_FLAG(state->options.unusedStruct,       "Unused struct flag");      break;
+        case OPT_SKIP_LLVM_VALIDATION:  SET_FLAG(state->options.skipLLVMValidation, "Skip llvm validation");    break;
+        case OPT_NOSTDLIB:              SET_FLAG(state->options.nostdlib,           "No libc");                 break;
+        case OPT_DUMP_AST:              SET_FLAG(state->state->cli.dumpAst,            "Dump ast");                break;
+        case OPT_NOINJECT:              SET_FLAG(state->options.noInject,           "No inject");               break;
+        case OPT_NOCOLOR:               SET_FLAG(state->state->cli.noColor,            "No color");                break;
+        case OPT_XLINKER:               vecpush(state->options.extraArgs, zstrdup(state->allocator, optarg));   break;
+        case OPT_RELEASE:               state->options.optimizationLevel = '2';                                 break;
+        case OPT_RELEASE_FAST:          state->options.optimizationLevel = '3';                                 break;
+        case OPT_RELEASE_SMALL:         state->options.optimizationLevel = 's';                                 break;
+        case OPT_TARGET:                state->options.targetTriple = optarg;                                   break;
+        case OPT_MCPU:                  state->options.targetCPU = optarg;                                      break;
+        case OPT_MFEATURES:             state->options.targetFeatures = optarg;                                 break;
         case OPT_JOBS: {
             char *endptr = NULL;
             long jobs       = strtol(optarg, &endptr, 10);
@@ -353,13 +353,13 @@ bool loadOptions(ZState *state, const ZCliCommand *cmd, int argc, char **argv) {
                 usage(argv[0]);
                 return false;
             }
-            state->cli.jobs = jobs;
+            state->state->cli.jobs = jobs;
             break;
         }
         case OPT_LTO:
-            if      (strcmp(optarg, "off")  == 0) state->cli.ltoMode = Z_LTO_OFF;
-            else if (strcmp(optarg, "thin") == 0) state->cli.ltoMode = Z_LTO_THIN;
-            else if (strcmp(optarg, "full") == 0) state->cli.ltoMode = Z_LTO_FULL;
+            if      (strcmp(optarg, "off")  == 0) state->options.ltoMode = Z_LTO_OFF;
+            else if (strcmp(optarg, "thin") == 0) state->options.ltoMode = Z_LTO_THIN;
+            else if (strcmp(optarg, "full") == 0) state->options.ltoMode = Z_LTO_FULL;
             else {
                 printf("Error: invalid lto mode '%s' (expected: off, thin, full)\n", optarg);
                 usage(argv[0]);
@@ -370,13 +370,13 @@ bool loadOptions(ZState *state, const ZCliCommand *cmd, int argc, char **argv) {
         }
     }
 
-    if (getenv("NO_COLOR") || !isatty(STDOUT_FILENO)) state->cli.noColor = true;
+    if (getenv("NO_COLOR") || !isatty(STDOUT_FILENO)) state->state->cli.noColor = true;
 
-    if ((int)veclen(state->cli.argv) < cmd->minArgs) {
+    if ((int)veclen(state->state->cli.argv) < cmd->minArgs) {
         fprintf(
             stderr,
             "Expected at least %d argument(s), got %d\n",
-            cmd->minArgs, (int)veclen(state->cli.argv)
+            cmd->minArgs, (int)veclen(state->state->cli.argv)
         );
         return false;
     }

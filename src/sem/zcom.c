@@ -1,4 +1,5 @@
 #include "zinc/zsem.h"
+#include "zinc/ztype.h"
 #include "zsem.h"
 
 /* ================== Scope / Symbol helpers ================== */
@@ -62,7 +63,7 @@ ZSymbol *makesymbol(Allocator *allocator, ZSymType kind) {
     return self;
 }
 
-ZSemantic *makesemantic(ZState *state) {
+ZSemantic *makesemantic(ZWorkspace *state) {
     ZSemantic *self         = zalloc(state->allocator, ZSemantic);
     self->state             = state;
     self->scopes            = NULL;
@@ -584,15 +585,15 @@ static void warnUnused(ZThreadSem *ctx, ZSymbol *symbol) {
     if (query(symbol->node->annotations, "unused")) return;
     switch (symbol->kind) {
     case Z_SYM_FUNC:
-        if (ctx->state->cli.unusedFunc) break;
+        if (ctx->state->options.unusedFunc) break;
         zlog(ctx->state, symbol->name, Z3004, symbol->name->str);
         break;
     case Z_SYM_STRUCT:
-        if (ctx->state->cli.unusedStruct) break;
+        if (ctx->state->options.unusedStruct) break;
         zlog(ctx->state, symbol->name, Z3005, symbol->name->str);
         break;
     case Z_SYM_VAR:
-        if (ctx->state->cli.unusedVar) break;
+        if (ctx->state->options.unusedVar) break;
         zlog(ctx->state, symbol->name, Z3006, symbol->name->str);
         break;
     default:
@@ -770,7 +771,7 @@ ZCastInfo typesCompatible(ZThreadSem *ctx, ZType *from, ZType *to) {
     ZType *strType      = consts(ctx->state, strType);
 
     if (!interpType) {
-        ZNode *interp = LangItems[Z_LANG_INTERPOLATED_STRING];
+        ZNode *interp = ctx->state->langItems[Z_LANG_INTERPOLATED_STRING];
         if (interp) {
             ZType *arr          = maketype(ctx->allocator, Z_TYPE_ARRAY);
             arr->array.base     = interp->resolved;
@@ -781,7 +782,7 @@ ZCastInfo typesCompatible(ZThreadSem *ctx, ZType *from, ZType *to) {
     }
 
     if (typesEqual(to, interpType)) {
-        ZNode *writable = LangItems[Z_LANG_WRITABLE];
+        ZNode *writable = ctx->state->langItems[Z_LANG_WRITABLE];
         if (typesEqual(from, strType)) {
             return CAST(Z_CAST_INTERP, interpType);
         } else if (writable && satisfyFacet(ctx, from, writable->resolved)) {
@@ -1101,3 +1102,30 @@ vec(ZCapabilityCast) analyzeCapabilities(ZThreadSem *ctx, ZToken *start, ZType *
     return capabilityRefs;
 }
 
+bool bindGeneric(ZType *param, ZType *arg, vec(ZType *) bindings) {
+    if (param->kind == Z_TYPE_GENERIC) {
+        ZType **slot = bindings + param->generic.index;
+        if (*slot == NULL) {
+            *slot = arg;
+            return true;
+        }
+        return typesEqual(*slot, arg);
+    }
+
+    if (param->kind != arg->kind) return false;
+
+    switch (param->kind) {
+    case Z_TYPE_OPTIONAL:
+        return bindGeneric(param->optional, arg->optional, bindings);
+    case Z_TYPE_POINTER:
+        return bindGeneric(param->base, arg->base, bindings);
+    case Z_TYPE_ARRAY:
+        if (param->array.dynamic && !arg->array.dynamic) return false;
+        if (param->array.size != arg->array.size) return false;
+        return bindGeneric(param->array.base, arg->array.base, bindings);
+    case Z_TYPE_PRIMITIVE:
+        return param->primitive.token->type == arg->primitive.token->type;
+
+    default: return typesEqual(param, arg);
+    }
+}

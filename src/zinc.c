@@ -3,6 +3,7 @@
 
 #include "zinc/zinc.h"
 #include "zcli.h"
+#include "zinc/zstate.h"
 
 #include <time.h>
 #include <stdlib.h>
@@ -20,7 +21,9 @@ static void handler(int sig) {
     write(STDERR_FILENO, "Error: signal received\n", 23);
     backtrace_symbols_fd(array, size, STDERR_FILENO);
 
-    if (state && state->cli.debug) printLogs(state);
+    if (state && state->cli.debug)
+        for (usize i = 0; i < veclen(state->workspaces); i++)
+            printLogs(state->workspaces[i]);
     _exit(128 + sig);
 }
 
@@ -38,6 +41,9 @@ int main(int argc, char **argv) {
 
     state = makestate();
 
+    ZWorkspace *workspace = create_workspace(state, "Target Program");
+
+
     if (!state) err(Z_INVALID_STATE, "Invalid state\n");
 
     useAllocator(state->allocator);
@@ -45,12 +51,12 @@ int main(int argc, char **argv) {
     const ZCliCommand *cmd = getCmd(&argc, &argv);
 
     if (!cmd) err(Z_INVALID_COMMAND, "Invalid command\n");
-    if (!loadOptions(state, cmd, argc, argv)) {
+    if (!loadOptions(workspace, cmd, argc, argv)) {
         fprintf(stderr, "Invalid option\n");
         return Z_INVALID_COMMAND;
     }
 
-    ZErrorCode res = cmd->callback(state);
+    ZErrorCode res = cmd->callback(workspace);
 
     ZState *done = state;
     state = NULL;

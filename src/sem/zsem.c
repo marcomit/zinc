@@ -37,6 +37,7 @@
 
 #include "zsem.h"
 #include "zinc/zfile.h"
+#include "zinc/znode.h"
 #include "zinc/zpool.h"
 
 static void analyze                 (ZThreadSem *, ZNode *);
@@ -318,6 +319,14 @@ static void analyzeFacet(ZThreadSem *ctx, ZNode *node) {
     }
 }
 
+static bool declHasGenerics(ZNode *decl) {
+    return veclen(decl->decl.generics) > 0;
+}
+
+static void analyzeDeclInst(ZNode *decl, ZType **generics) {
+
+}
+
 /* ================== Main analysis pass ================== */
 
 static void analyze(ZThreadSem *ctx, ZNode *root) {
@@ -331,6 +340,9 @@ static void analyze(ZThreadSem *ctx, ZNode *root) {
 
     for (usize i = 0; i < veclen(root->module.root); i++) {
         ZNode *child = root->module.root[i];
+
+        if (hasMask(child, NODE_DECL_MASK) && veclen(child->decl.generics) > 0)
+            continue;
 
         switch (child->type) {
         /* These nodes don't require any validation. */
@@ -392,7 +404,7 @@ static void pool_worker(ZTaskCtx *task_ctx) {
     set_current_file(prevFile);
 }
 
-ZSemantic *zanalyze(ZState *state) {
+ZSemantic *zanalyze(ZWorkspace *state) {
     state->currentPhase = Z_PHASE_SEMANTIC;
     ZSemantic *ctx = makesemantic(state);
 
@@ -405,10 +417,10 @@ ZSemantic *zanalyze(ZState *state) {
 
     usize len                   = veclen(ctx->scopes);
     for (usize i = 0; i < len; i++) {
-        pool_submit(state->pool, pool_worker, ctx->scopes[i]);
+        pool_submit(state->state->pool, state->group, pool_worker, ctx->scopes[i]);
     }
 
-    pool_wait(state->pool);
+    pool_wait(state->state->pool, state->group);
     return ctx;
 
     // if (!ctx->main) {

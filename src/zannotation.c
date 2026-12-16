@@ -18,7 +18,6 @@ struct ZAnnotationQuery {
     ZAnnotationQuery *args;
 };
 
-ZNode *LangItems[Z_LANG_COUNT] = { NULL };
 
 static const ZAnnotationSpec Literal = {
     NULL, Z_ANN_LIT, 0, Z_TRG_ANY, 0, 0, true, NULL
@@ -67,12 +66,12 @@ static ZAnnotationSpec Annotations[] = {
     None
 };
 
-typedef void (*AnnotationFunc)(ZState *, ZNode *, ZAnnotation *);
+typedef void (*AnnotationFunc)(ZWorkspace *, ZNode *, ZAnnotation *);
 
 #define FLAG(flag, mask) (((flag) & (mask)) != 0)
 
 static void analyzeAnnotation(
-    ZState *state, ZNode *node, ZAnnotation *annotation,
+    ZWorkspace *state, ZNode *node, ZAnnotation *annotation,
     ZAnnotationSpec *spec, u16 targetMask) {
     ZAnnotationSpec *item   = NULL;
     bool mistargeted        = false;
@@ -104,12 +103,12 @@ static void analyzeAnnotation(
         return;
     }
     if (item->langItem) {
-        if (LangItems[item->langItem]) {
-            zlog(state, annotation->tok, Z5004, stoken(LangItems[item->langItem]->tok));
+        if (state->langItems[item->langItem]) {
+            zlog(state, annotation->tok, Z5004, stoken(state->langItems[item->langItem]->tok));
             return;
         }
         annotation->ident.li = item->langItem;
-        LangItems[item->langItem] = node;
+        state->langItems[item->langItem] = node;
     }
 
     if (annotation->kind == Z_ANN_NESTED) {
@@ -142,7 +141,7 @@ static bool isRepeatable(ZAnnotation *annotation) {
     return false;
 }
 
-void analyzeAnnotations(ZState *state, ZNode *node) {
+void analyzeAnnotations(ZWorkspace *state, ZNode *node) {
     if (!node) return;
 
     ZAnnotation **annotations   = NULL;

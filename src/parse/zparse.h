@@ -68,7 +68,7 @@ typedef struct ZParserSnapshot {
 
 typedef struct ZParser {
     Allocator       *allocator;
-    ZState          *state;
+    ZWorkspace          *state;
     ZTokenStream    *source;
     ZFile           *file;
     usize           tokenIndex;
@@ -168,7 +168,7 @@ static inline void sinchronize(ZParser *parser, ZTokenType opening, ZTokenType c
 
 typedef ZNode *(*ZParseFunc)(ZParser *);
 
-void parseFile                      (Allocator *, ZState *, ZFile *);
+void parseFile                      (Allocator *, ZWorkspace *, ZFile *);
 ZType *parseType                    (ZParser *);
 ZNode *parseExpr                    (ZParser *);
 ZNode *parseStmt                    (ZParser *);
@@ -217,7 +217,7 @@ ZNode *parseField(ZParser *);
 ZNode **parseGenericList(ZParser *, ZTokenType, ZTokenType, ZParseFunc, bool);
 ZNode **parseCapabilityList(ZParser *);
 
-ZParser             *makeparser             (Allocator *, ZState *, ZFile *);
+ZParser             *makeparser             (Allocator *, ZWorkspace *, ZFile *);
 ZVarDestructPattern *makeVarDestructPattern (Allocator *, int);
 ZVarDestructPattern *makeDestructIdent      (Allocator *, ZToken *);
 ZType               **parseTypeList         (ZParser *, ZTokenType, ZTokenType);

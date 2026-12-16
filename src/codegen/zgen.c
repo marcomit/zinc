@@ -50,7 +50,6 @@ _Thread_local ZMIRTypeRef strType       = NULL;
 _Thread_local ZMIRTypeRef f32Type       = NULL;
 _Thread_local ZMIRTypeRef f64Type       = NULL;
 
-extern ZNode *LangItems[Z_LANG_COUNT];
 
 static inline Allocator *get_allocator(ZCodegen *ctx) {
     return ctx->allocator;
@@ -224,7 +223,7 @@ static void endModule(ZCodegen *ctx) {
     if (prev) ctx->mod = prev;
 }
 
-ZCodegen *makecodegen(ZState *state, ZFile *module) {
+ZCodegen *makecodegen(ZWorkspace *state, ZFile *module) {
     ZCodegen *self      = zalloc(state->allocator, ZCodegen);
 
     /* This is a temporary allocator
@@ -261,7 +260,7 @@ void labelCnt(ZCodegen *ctx) {
  */
 char *labelTok(ZCodegen *ctx, ZToken *tok) {
     LABEL_RESET(ctx);
-    if (ctx->state->cli.debug && tok) {
+    if (ctx->state->state->cli.debug && tok) {
         char *str = stoken(tok);
         vecunion(ctx->str, str, strlen(str));
         vecpush(ctx->str, 0);
@@ -273,7 +272,7 @@ char *labelTok(ZCodegen *ctx, ZToken *tok) {
 
 char *labelStr(ZCodegen *ctx, char *msg) {
     LABEL_RESET(ctx);
-    if (ctx->state->cli.debug && msg) {
+    if (ctx->state->state->cli.debug && msg) {
         return msg;
     }
     labelCnt(ctx);
@@ -295,7 +294,7 @@ char *manglingIdent(ZNode *ident) {
     }
 }
 
-static usize typeAlign(ZState *, ZType *type);
+static usize typeAlign(ZWorkspace *, ZType *type);
 
 static inline usize alignUp(usize size, usize align) {
     if (!align) return size;
@@ -316,7 +315,7 @@ static inline usize alignUp(usize size, usize align) {
  * @param fields must be a dynamic array because it uses veclen.
  * @param packed when true fields are laid out back to back, with no padding.
  */
-static usize alignFields(ZState *state, void **fields, ZType *(*iter)(void *), bool packed) {
+static usize alignFields(ZWorkspace *state, void **fields, ZType *(*iter)(void *), bool packed) {
     usize res = 0;
     usize aggAlign = 1;
 
@@ -353,7 +352,7 @@ static inline ZType *alignTupleFieldIter(void *item) { return (ZType *)item; }
     largest;                                                                    \
 })
 
-static inline usize typePrimitiveSize(ZState *state, ZToken *tok) {
+static inline usize typePrimitiveSize(ZWorkspace *state, ZToken *tok) {
     switch (tok->type) {
     case TOK_VOID:  return 0;
     case TOK_BOOL:
@@ -385,7 +384,7 @@ static inline usize typePrimitiveSize(ZState *state, ZToken *tok) {
  * - The flag that indicates the active variant and it is u8
  * - The buffer where its size is the size of the largest variant.
  */
-usize typeSize(ZState *state, ZType *type) {
+usize typeSize(ZWorkspace *state, ZType *type) {
     usize res = 0;
     switch (type->kind) {
     case Z_TYPE_PRIMITIVE:  return typePrimitiveSize(state, type->primitive.token);
@@ -455,7 +454,7 @@ usize typeSize(ZState *state, ZType *type) {
  * Mirrors typeSize: every type laid out as an ZMIR aggregate is aligned like
  * its most strictly aligned member, and scalars are aligned like their size.
  */
-static usize typeAlign(ZState *state, ZType *type) {
+static usize typeAlign(ZWorkspace *state, ZType *type) {
     if (!type) return 1;
     switch (type->kind) {
     case Z_TYPE_STRUCT: {
@@ -507,7 +506,7 @@ static usize typeAlign(ZState *state, ZType *type) {
  * parameters of a body or pushes call arguments must agree on this, otherwise
  * the argument count of a call does not match its callee.
  */
-static bool isRuntimeParam(ZState *state, ZType *type) {
+static bool isRuntimeParam(ZWorkspace *state, ZType *type) {
     return type && typeSize(state, type) > 0;
 }
 
@@ -859,7 +858,7 @@ ZMIRTypeRef genType(ZCodegen *ctx, ZType *type) {
     }
 
     case Z_TYPE_TYPE: {
-        ZNode *typeinfo = LangItems[Z_LANG_TYPE_INFO];
+        ZNode *typeinfo = ctx->state->langItems[Z_LANG_TYPE_INFO];
         if (!typeinfo) {
             zlog(ctx->state, type->tok, Z903D);
             return NULL;
@@ -2588,8 +2587,8 @@ static ZMIRValueRef genFacetConstruct(ZCodegen *ctx,
     /* A `type` value is a `*Type` at runtime, so it uses that vtable. */
     ZType *objType      = obj->resolved;
     ZType typeInfoPtr   = { .kind = Z_TYPE_POINTER };
-    if (objType && objType->kind == Z_TYPE_TYPE && LangItems[Z_LANG_TYPE_INFO]) {
-        typeInfoPtr.base    = LangItems[Z_LANG_TYPE_INFO]->resolved;
+    if (objType && objType->kind == Z_TYPE_TYPE && ctx->state->langItems[Z_LANG_TYPE_INFO]) {
+        typeInfoPtr.base    = ctx->state->langItems[Z_LANG_TYPE_INFO]->resolved;
         objType             = &typeInfoPtr;
     }
     char *vtableName = encodeFacetVTable(facet, objType);
@@ -2699,7 +2698,7 @@ static ZMIRValueRef castToInterp(ZCodegen *ctx, ZNode *node) {
     ZMIRValueRef zero = ZMIRConstInt(i64Type, 0, false);
     ZMIRValueRef slot = ZMIRBuildGEP2(
         ctx->builder,
-        genType(ctx, LangItems[Z_LANG_INTERPOLATED_STRING]->resolved),
+        genType(ctx, ctx->state->langItems[Z_LANG_INTERPOLATED_STRING]->resolved),
         stack->elem, &zero, 1, label(ctx, "interp.slot")
     );
     storeInterpolation(ctx, slot, &(ZInterpolation){
@@ -3325,7 +3324,7 @@ static inline ZMIRValueRef buildInterpolationValue(
 }
 
 static inline void storeInterpolation(ZCodegen *ctx, ZMIRValueRef slot, ZInterpolation *interp) {
-    ZType *enumType         = LangItems[Z_LANG_INTERPOLATED_STRING]->resolved;
+    ZType *enumType         = ctx->state->langItems[Z_LANG_INTERPOLATED_STRING]->resolved;
     ZMIRTypeRef typeRef     = genType(ctx, enumType);
     ZMIRValueRef value      = buildInterpolationValue(ctx, interp);
 
@@ -3348,8 +3347,8 @@ static inline void storeInterpolation(ZCodegen *ctx, ZMIRValueRef slot, ZInterpo
 }
 
 static ZMIRValueRef genInterpolation(ZCodegen *ctx, ZNode *node) {
-    ZNode *strInterp    = LangItems[Z_LANG_INTERPOLATED_STRING];
-    ZNode *writable     = LangItems[Z_LANG_WRITABLE];
+    ZNode *strInterp    = ctx->state->langItems[Z_LANG_INTERPOLATED_STRING];
+    ZNode *writable     = ctx->state->langItems[Z_LANG_WRITABLE];
     if (!strInterp) {
         error(ctx->state, node->tok, "Unable to compile interpolation due to missing lang-item 'interpolated_string', please define it!");
         return NULL;
@@ -4265,7 +4264,7 @@ static void buildNestedFuncVar(
  * @brief Returns the length of element should be allocated in the stack.
  * It's used only innside buildFuncVar.
  * */
-static inline usize backingLen(ZState *state, ZNode *node) {
+static inline usize backingLen(ZWorkspace *state, ZNode *node) {
     ZType *type = node->resolved;
     if (!type || type->kind != Z_TYPE_ARRAY) return 0;
     if (type->array.size > 0) return type->array.size;
@@ -4911,17 +4910,17 @@ static void compileModule(ZTaskCtx *task_ctx) {
     set_current_file(prevFile);
 }
 
-ZMIRModuleRef *zgenModules(ZState *state) {
+ZMIRModuleRef *zgenModules(ZWorkspace *state) {
     vec(ZFile *) files      = ft_files(state->fileTable);
     usize len               = veclen(files);
     vec(ZCodegen *) gens    = NULL;
 
     for (usize i = 0; i < len; i++) {
         ZCodegen *gen = makecodegen(state, files[i]);
-        pool_submit(state->pool, compileModule, (void *)gen);
+        pool_submit(state->state->pool, state->group, compileModule, (void *)gen);
         vecpush(gens, gen);
     }
-    pool_wait(state->pool);
+    pool_wait(state->state->pool, state->group);
 
     vec(ZMIRModuleRef) modules = NULL;
     for (usize i = 0; i < len; i++) vecpush(modules, gens[i]->mod);

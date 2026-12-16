@@ -1,6 +1,7 @@
 #ifndef ZCLI_H
 #define ZCLI_H
 
+#include "zinc/zforward.h"
 #include "zinc/zinc.h"
 
 typedef enum {
@@ -17,7 +18,7 @@ typedef enum {
     Z_CMD_NEEDS_INPUT = 1 << 0x00
 } ZCliFlags;
 
-typedef ZErrorCode (*ZCliCallback)(ZState *);
+typedef ZErrorCode (*ZCliCallback)(ZWorkspace *);
 typedef struct ZCliCommand ZCliCommand;
 struct ZCliCommand {
     const char      *name;
@@ -36,7 +37,7 @@ struct ZCliCommand {
 };
 
 
-bool loadOptions(ZState *, const ZCliCommand *, int, char **);
+bool loadOptions(ZWorkspace *, const ZCliCommand *, int, char **);
 const ZCliCommand *getCmd(int *, char ***);
 void usage(char *);
 

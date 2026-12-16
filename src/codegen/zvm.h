@@ -15,7 +15,7 @@ typedef enum {
     ZVM_TRAP_DIV_ZERO,
 } ZVMStatus;
 
-ZVMRef ZVMInit(Allocator *, ZState *, ZMIRModuleRef *);
+ZVMRef ZVMInit(Allocator *, ZWorkspace *, ZMIRModuleRef *);
 void ZVMRun(ZVMRef , ZMIRModuleRef);
 void ZVMReset(ZVMRef );
 void ZVMDispose(ZVMRef );

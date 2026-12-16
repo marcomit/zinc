@@ -60,7 +60,7 @@ void ZVMReset(ZVMRef vm) {
     vm->stack->sp = 0;
 }
 
-ZVMRef ZVMInit(Allocator *a, ZState *state, ZMIRModuleRef *modules) {
+ZVMRef ZVMInit(Allocator *a, ZWorkspace *state, ZMIRModuleRef *modules) {
     return copy(a, ((ZVirtualMachine){
         .modules    = modules,
         .stack      = makestack(a)

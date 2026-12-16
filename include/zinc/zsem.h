@@ -80,7 +80,7 @@ typedef struct {
 } ZInstance;
 
 typedef struct ZSemantic {
-    ZState              *state;
+    ZWorkspace              *state;
     /* cached main function node. */
     ZSymbol             *main;
 
@@ -88,7 +88,7 @@ typedef struct ZSemantic {
 } ZSemantic;
 
 struct ZThreadSem {
-    ZState      *state;
+    ZWorkspace      *state;
     ZSemantic   *semantic;
     Allocator   *allocator;
     ZScope      *current;
@@ -115,7 +115,7 @@ struct ZThreadSem {
 /* Semantic  -  public entry points. The per-traversal helpers (resolveType,
  * resolve, typesCompatible) now take the internal ZThreadSem and stay private
  * to zsem.c. */
-ZSemantic *zanalyze(ZState *);
+ZSemantic *zanalyze(ZWorkspace *);
 
 void printSymbol(ZSymbol *);
 char *ssymbol(Allocator *, ZSymbol *);

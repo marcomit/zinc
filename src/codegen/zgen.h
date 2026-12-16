@@ -96,7 +96,7 @@ typedef struct  {
 
 typedef struct {
     Allocator               *allocator;
-    ZState                  *state;
+    ZWorkspace                  *state;
     ZFile                   *module;
     ZMIRContextRef          ctx;
 
@@ -166,6 +166,6 @@ ZMIRValueRef genTypeType(ZCodegen *, ZNode *);
 /* Lowers every module in state->modules to ZMIR, one module per thread.
  * The result is parallel to state->modules: entry i is NULL when module i
  * emitted nothing. */
-ZMIRModuleRef *zgenModules(ZState *);
+ZMIRModuleRef *zgenModules(ZWorkspace *);
 
 #endif //!Z_GEN

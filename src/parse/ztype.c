@@ -480,18 +480,18 @@ ZType *parseAnonEnum(ZParser *parser, ZAnnotation **annotations) {
  *
  * generic_decl = ident '[' generic_arg, { ',', generic_arg } ']'
  * */
-static ZType *parseGenericDecl(ZParser *);
+static ZType *parseGenericDecl(ZParser *, usize);
 
-static ZType *parseGenericArgument(ZParser *parser) {
+static ZType *parseGenericArgument(ZParser *parser, usize index) {
     ensure(check(parser, TOK_IDENT), "Expected an identifier");
 
-    ZType *generic = maketype(parser->allocator, Z_TYPE_GENERIC);
-    generic->generic.name = consume(parser);
-
+    ZType *generic              = maketype(parser->allocator, Z_TYPE_GENERIC);
+    generic->generic.name       = consume(parser);
+    generic->generic.index      = index;
     generic->generic.extensions = NULL;
 
     if (match(parser, TOK_COLON)) {
-        ZType *arg = parseGenericDecl(parser);
+        ZType *arg = parseGenericDecl(parser, index);
         if (!arg) {
             zlog(parser->state, peek(parser), Z2015);
             return NULL;
@@ -502,7 +502,7 @@ static ZType *parseGenericArgument(ZParser *parser) {
         if (!match(parser, TOK_PLUS)) return generic;
 
         while (true) {
-            arg = parseGenericDecl(parser);
+            arg = parseGenericDecl(parser, index);
             if (!arg) break;
             vecpush(generic->generic.extensions, arg);
 
@@ -514,15 +514,17 @@ static ZType *parseGenericArgument(ZParser *parser) {
 }
 
 
-static ZType *parseGenericDecl(ZParser *parser) {
+static ZType *parseGenericDecl(ZParser *parser, usize index) {
     ensure(check(parser, TOK_IDENT), "Expected an identifier");
 
     ZType *generic              = maketype(parser->allocator, Z_TYPE_GENERIC);
     generic->generic.name       = consume(parser);
     generic->generic.extensions = NULL;
+    generic->generic.index      = index;
 
     if (match(parser, TOK_LBRACKET)) {
-        ZType *argument = parseGenericArgument(parser);
+        usize i = 0;
+        ZType *argument = parseGenericArgument(parser, i);
 
         if (!argument) {
             zlog(parser->state, peek(parser), Z2020);
@@ -533,7 +535,7 @@ static ZType *parseGenericDecl(ZParser *parser) {
             if (!match(parser, TOK_COMMA)) break;
             if (!check(parser, TOK_IDENT)) break;
 
-            argument = parseGenericArgument(parser);
+            argument = parseGenericArgument(parser, ++i);
             if (!argument) break;
             vecpush(generic->generic.extensions, argument);
         }
@@ -557,6 +559,7 @@ ZType **parseGenericsDecl(ZParser *parser) {
         generic                     = maketype(parser->allocator, Z_TYPE_GENERIC);
         generic->generic.name       = ident;
         generic->generic.extensions = NULL;
+        generic->generic.index      = veclen(generics);
 
         if (match(parser, TOK_COLON)) {
             if (!check(parser, TOK_IDENT)) {

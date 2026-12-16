@@ -103,6 +103,7 @@ struct ZType {
              * */
             ZType   **extensions;
 
+            usize   index;
             ZType   **instantiations;
         } generic;
 
