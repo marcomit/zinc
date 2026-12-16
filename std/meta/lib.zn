@@ -37,14 +37,14 @@ pub TypeKeyValueField :: struct {
 Type :: impl(Writable) {
     pub sink :: fn (*self, w: Writer) {
         match *self {
-            .Void -> sink_str(w, "void"),
-            .Bool -> sink_str(w, "bool"),
+            .Void do sink_str(w, "void"),
+            .Bool do sink_str(w, "bool"),
             .Integer(bits, signed) {
                 sink_char(w, if signed do 'i' else 'u')
                 sink_int(w, bits)
             },
-            .Float -> sink_str(w, "f32"),
-            .Double -> sink_str(w, "f64"),
+            .Float do sink_str(w, "f32"),
+            .Double do sink_str(w, "f64"),
             .Array(base) {
                 sink_str(w, "[]")
                 base.sink(w)
