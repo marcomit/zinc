@@ -21,7 +21,7 @@ static void handler(int sig) {
     write(STDERR_FILENO, "Error: signal received\n", 23);
     backtrace_symbols_fd(array, size, STDERR_FILENO);
 
-    if (state && state->cli.debug)
+    if (state && state->options.debug)
         for (usize i = 0; i < veclen(state->workspaces); i++)
             printLogs(state->workspaces[i]);
     _exit(128 + sig);
@@ -39,28 +39,31 @@ int main(int argc, char **argv) {
     signal(SIGSEGV, handler);
     signal(SIGTRAP, handler);
 
-    state = makestate();
+    ZArgs args;
+    ZErrorCode res = parseArgs(argc, argv, &args);
+    if (res != Z_OK) return res;
 
-    ZWorkspace *workspace = create_workspace(state, "Target Program");
-
-
-    if (!state) err(Z_INVALID_STATE, "Invalid state\n");
+    state = makestate(&args.state);
+    if (!state) {
+        freeArgs(&args);
+        err(Z_INVALID_STATE, "Invalid state\n");
+    }
 
     useAllocator(state->allocator);
 
-    const ZCliCommand *cmd = getCmd(&argc, &argv);
-
-    if (!cmd) err(Z_INVALID_COMMAND, "Invalid command\n");
-    if (!loadOptions(workspace, cmd, argc, argv)) {
-        fprintf(stderr, "Invalid option\n");
-        return Z_INVALID_COMMAND;
+    ZWorkspace *workspace = create_workspace(state, "Target Program", &args.build);
+    if (!workspace) {
+        freestate(state);
+        freeArgs(&args);
+        err(Z_INVALID_STATE, "Invalid state\n");
     }
 
-    ZErrorCode res = cmd->callback(workspace);
+    res = args.cmd->callback(workspace, &args);
 
     ZState *done = state;
     state = NULL;
     freestate(done);
+    freeArgs(&args);
 
     return res;
 }
