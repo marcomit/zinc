@@ -137,7 +137,7 @@ ZNode *parseStmt(ZParser *parser) {
         switch (t) {
         case TOK_IF:        res = parseIf              (parser);        break;
         case TOK_FOR:       res = parseLoops           (parser);        break;
-        case TOK_MATCH:     res = parseMatch           (parser, false); break;
+        case TOK_MATCH:     res = parseMatch           (parser);        break;
         case TOK_DEFER:     res = parseDefer           (parser);        break;
         case TOK_BREAK:     res = parseBreak           (parser);        break;
         case TOK_CONTINUE:  res = parseContinue        (parser);        break;
@@ -189,33 +189,19 @@ ZNode *parseDefer(ZParser *parser) {
 }
 
 
-static ZNode *parseMatchArm(ZParser *parser, bool asExpr) {
+static ZNode *parseMatchArm(ZParser *parser) {
     ZToken *start = peek(parser);
     ZVarDestructPattern *pattern = parseDestructVar(parser, true);
     guard(pattern);
 
     ZNode *arm              = makenode(parser->allocator, NODE_MATCH_ARM);
-
-    if (asExpr && !check(parser, TOK_ARROW)) {
-        zlog(parser->state, peek(parser), Z2010);
-        while ( canPeek(parser)                 &&
-                (!check(parser, TOK_LBRACKET)   ||
-                !check(parser, TOK_COMMA)       )) {
-            consume(parser);
-        }
-        return NULL;
-    }
-    if (match(parser, TOK_ARROW)) {
-        arm->matchArm.expr  = parseExpr(parser);
-    } else if (check(parser, TOK_LBRACKET)) {
-        arm->matchArm.expr  = parseBlock(parser);
-    }
+    arm->matchArm.expr      = parseBlockOrInline(parser, false);
     arm->matchArm.pattern   = pattern;
     return setspan(parser, arm, start);
 }
 
 
-ZNode *parseMatch(ZParser *parser, bool asExpr) {
+ZNode *parseMatch(ZParser *parser) {
     ZToken *start = peek(parser);
     expect(parser, TOK_MATCH);
 
@@ -230,7 +216,7 @@ ZNode *parseMatch(ZParser *parser, bool asExpr) {
     ZNode **arms        = NULL;
     ZNode *arm          = NULL;
     do {
-        arm = tryParse(parser, parseMatchArm(parser, asExpr));
+        arm = tryParse(parser, parseMatchArm(parser));
         if (!arm) break;
         vecpush(arms, arm);
     } while (!check(parser, TOK_RBRACKET) && match(parser, TOK_COMMA));
@@ -346,7 +332,7 @@ static ZNode *parseIfBlock(ZParser *parser) {
     } else if (check(parser, TOK_RETURN)) {
         node = parseReturn(parser);
     } else if (check(parser, TOK_MATCH)) {
-        node = parseMatch(parser, false);
+        node = parseMatch(parser);
     } else {
         zlog(parser->state, peek(parser), Z201E, stoken(peek(parser)));
     }

@@ -52,8 +52,8 @@ FDWriter :: impl(Writer) {
 
 #inline pub interpolate :: fn (w: Writer, items: []InterpolatedString) {
     for item in items do match item {
-        .Literal(chars) -> w.write(chars, chars.len),
-        .Obj(obj)       -> obj.sink(w)
+        .Literal(chars) do w.write(chars, chars.len),
+        .Obj(obj)       do obj.sink(w)
     }
 }
 

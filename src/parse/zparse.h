@@ -177,7 +177,7 @@ ZNode *parseIf                      (ZParser *);
 ZNode *parseBreak                   (ZParser *);
 ZNode *parseBlock                   (ZParser *);
 ZNode *parseDefer                   (ZParser *);
-ZNode *parseMatch                   (ZParser *, bool);
+ZNode *parseMatch                   (ZParser *);
 ZNode *parseUnary                   (ZParser *);
 ZNode *parseLoops                   (ZParser *);
 ZNode *parseReturn                  (ZParser *);

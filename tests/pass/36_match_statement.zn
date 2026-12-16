@@ -21,21 +21,21 @@ doubleCond :: fn () (Option, Option) {
 
 printDoubleCond :: fn (cond: (Option, Option)) void {
     match cond {
-        (Option.Some(msg1), Option.Some(msg2))    -> c.printf("%s, %s\n", msg1.ptr, msg2.ptr),
-        (Option.Some(msg), Option.None())         -> c.printf("1:%s\n", msg.ptr),
-        (Option.None(), Option.Some(msg))         -> c.printf("2:%s\n", msg.ptr)
+        (Option.Some(msg1), Option.Some(msg2))    do c.printf("%s, %s\n", msg1.ptr, msg2.ptr),
+        (Option.Some(msg), Option.None())         do c.printf("1:%s\n", msg.ptr),
+        (Option.None(), Option.Some(msg))         do c.printf("2:%s\n", msg.ptr)
     }
 }
 
 main :: fn () i32 {
     match fromFunc() {
-        Option.Some(msg)   -> c.printf("%s\n", msg.ptr),
-        Option.None()      -> c.printf("none\n")
+        Option.Some(msg)   do c.printf("%s\n", msg.ptr),
+        Option.None()      do c.printf("none\n")
     }
 
     match nestedCond() {
-        (_, Option.Some(msg))  -> c.printf("%s\n", msg.ptr),
-        (val, Option.None())     -> c.printf("%d none\n", val)
+        (_, Option.Some(msg))  do c.printf("%s\n", msg.ptr),
+        (val, Option.None())     do c.printf("%d none\n", val)
     }
 
     case1 := (Option.Some("msg1"), Option.Some("msg2"))
@@ -47,9 +47,9 @@ main :: fn () i32 {
     printDoubleCond(case3)
 
     match nestedCond() {
-        (1, Option.None()) -> c.printf("1 with none\n"),
-        (0, Option.Some(msg)) -> c.printf("0 with %s\n", msg.ptr),
-        (1, Option.Some(val)) -> c.printf("1 with %s\n", val.ptr)
+        (1, Option.None()) do c.printf("1 with none\n"),
+        (0, Option.Some(msg)) do c.printf("0 with %s\n", msg.ptr),
+        (1, Option.Some(val)) do c.printf("1 with %s\n", val.ptr)
     }
 
     return 0
