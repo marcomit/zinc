@@ -178,9 +178,10 @@ void lsp_analyze(LspContext *ctx, const char *uri, char *text, int version) {
 
     ZWorkspace *prev    = ctx->state;
     if (!prev) return;
-    ZWorkspace *state   = create_workspace(makestate(), NULL);
+    ZStateOptions options = prev->state->options;
+    options.pool        = prev->state->pool;
+    ZWorkspace *state   = create_workspace(makestate(&options), NULL, NULL);
     if (!state) return;
-    state->state->pool  = prev->state->pool;
 
     Allocator *prevA    = useAllocator(state->allocator);
     initPrimitiveTypes(state);

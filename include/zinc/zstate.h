@@ -62,20 +62,25 @@ typedef struct {
     pthread_mutex_t mutex;
 } ZTokenMap;
 
+/* Options shared by every workspace of a ZState. Pass NULL to makestate for
+ * the defaults (all zero). */
 typedef struct {
     bool            debug;
     bool            noColor;
 
 #if Z_COMPILER
-    char            **argv;
+    /* Print per-phase timings and memory usage. */
     bool            verbose;
-    bool            dumpAst;
 #endif
 
     /* The number of concurrent jobs for the thread pool.
-     * if 0 the pool fetches the number of cpu. */
+     * if 0 the pool fetches the number of cpu. Ignored when `pool` is set. */
     usize           jobs;
-} ZCliOptions;
+
+    /* Borrow an existing pool instead of creating one. The state does not
+     * destroy a borrowed pool: its owner must outlive the state. */
+    ZPool           *pool;
+} ZStateOptions;
 
 typedef struct {
     /* Options the frontend (lexer/parser/sem) reads: shared by every mode. */
@@ -143,21 +148,23 @@ struct ZWorkspace {
 struct ZState {
     Allocator           *allocator;
     ZPool               *pool;
-    ZCliOptions         cli;
+    bool                ownsPool;
+    ZStateOptions       options;
     char                *homePath;
     ZKeywordMap         keywords;
     vec(ZTokenMap)      tokens;
     vec(ZWorkspace *)   workspaces;
-    int                 next_group;
 };
 
 #define ENTRY_IMPORT_FILE "lib"
 
 extern _Thread_local ZWorkspace *zActiveState;
 
-ZWorkspace *create_workspace(ZState *, const char *);
+ZBuildOptions default_build_options(void);
+
+ZWorkspace *create_workspace(ZState *, const char *name, const ZBuildOptions *options);
 void free_workspace(ZWorkspace *);
-ZState *makestate();
+ZState *makestate(const ZStateOptions *);
 void freestate(ZState *);
 bool canAdvance(ZWorkspace *);
 void initPrimitiveTypes(ZWorkspace *);

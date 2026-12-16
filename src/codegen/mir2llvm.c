@@ -583,7 +583,7 @@ void disposeTargetMachine(ZWorkspace *state) {
 /* ========== Emission ========== */
 
 static inline void printPhase(ZWorkspace *state, const char *phase) {
-    if (!state->state->cli.verbose) return;
+    if (!state->state->options.verbose) return;
     const char *format;
     float elapsed = timer_elapsed(state->phaseTime, &format);
     printf(
@@ -594,7 +594,7 @@ static inline void printPhase(ZWorkspace *state, const char *phase) {
 
 static bool emitObjectFile(ZWorkspace *state, LLVMModuleRef mod,
         const char *filename, LLVMCodeGenFileType fileType) {
-    if (state->state->cli.verbose) timer_start(&state->phaseTime);
+    if (state->state->options.verbose) timer_start(&state->phaseTime);
 
     LLVMTargetMachineRef machine = (LLVMTargetMachineRef)state->targetMachine;
     char optlvl = optLevel(state);
@@ -710,7 +710,7 @@ static int linkExecutable(ZWorkspace *state, LLVMModuleRef mod, const char *outp
     }
 #endif
 
-    if (state->state->cli.verbose) timer_start(&state->phaseTime);
+    if (state->state->options.verbose) timer_start(&state->phaseTime);
 
     int ret = zinc_lld_link(state->options.nostdlib, objfile, output,
             (const char**)state->options.extraArgs, veclen(state->options.extraArgs));
@@ -729,12 +729,12 @@ static int linkExecutable(ZWorkspace *state, LLVMModuleRef mod, const char *outp
 
 void zcompile(ZWorkspace *state, const char *output) {
 
-    if (state->state->cli.verbose) timer_start(&state->phaseTime);
+    if (state->state->options.verbose) timer_start(&state->phaseTime);
     ZMIRModuleRef *modules = zgenModules(state);
     printPhase(state, "ZMIR IR:    ");
 
     if (!canAdvance(state)) return;
-    if (state->state->cli.verbose) timer_start(&state->phaseTime);
+    if (state->state->options.verbose) timer_start(&state->phaseTime);
     LLVMContextRef ctx = LLVMContextCreate();
     LLVMModuleRef mod  = mergeModules(state, ctx, modules, state->options.output);
     printPhase(state, "LLVM IR:    ");
@@ -746,7 +746,7 @@ void zcompile(ZWorkspace *state, const char *output) {
         zlog(state, NULL, Z401B);
     }
 
-    if (state->state->cli.verbose) timer_start(&state->phaseTime);
+    if (state->state->options.verbose) timer_start(&state->phaseTime);
     char *errmsg = NULL;
 
     if (!state->options.skipLLVMValidation && LLVMVerifyModule(mod, LLVMReturnStatusAction, &errmsg)) {

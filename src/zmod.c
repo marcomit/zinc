@@ -6,6 +6,7 @@
 #include "zinc/zfile.h"
 #include "zinc/zinc.h"
 #include "zinc/znode.h"
+#include "zinc/zpool.h"
 #include "zinc/zstate.h"
 #include "zmem.h"
 #include "zvec.h"
@@ -892,7 +893,18 @@ static void init_shards(ZState *state) {
  * module, see ZModuleAllocator), so freestate releases it all at once. */
 _Thread_local ZWorkspace *zActiveState = NULL;
 
-ZWorkspace *create_workspace(ZState *state, const char *name) {
+ZBuildOptions default_build_options(void) {
+    return (ZBuildOptions){
+#if Z_COMPILER
+        .emit               = Z_EMIT_EXE,
+        .optimizationLevel  = '2',
+        .ltoMode            = Z_LTO_OFF,
+        .mode               = Z_MODE_RELEASE,
+#endif
+    };
+}
+
+ZWorkspace *create_workspace(ZState *state, const char *name, const ZBuildOptions *options) {
     Allocator *allocator = getArenaAllocator();
     if (!allocator) return NULL;
 
@@ -900,19 +912,13 @@ ZWorkspace *create_workspace(ZState *state, const char *name) {
         .name           = name ? zstrdup(allocator, (char *)name) : NULL,
         .state          = state,
         .allocator      = allocator,
-        .group          = state->next_group++,
+        .group          = pool_create_group(state->pool),
         .fileTable      = ft_create(),
         .currentPhase   = Z_PHASE_LEXICAL,
         .canAdvance     = true,
-#if Z_COMPILER
-        .options        = {
-            .emit               = Z_EMIT_EXE,
-            .optimizationLevel  = '2',
-            .ltoMode            = Z_LTO_OFF,
-            .mode               = Z_MODE_RELEASE,
-        },
-#endif
+        .options        = options ? *options : default_build_options(),
     }));
+
     vecpushwith(state->workspaces, ws, state->allocator);
     zActiveState = ws;
     return ws;
@@ -922,7 +928,7 @@ void free_workspace(ZWorkspace *workspace) {
 
 }
 
-ZState *makestate() {
+ZState *makestate(const ZStateOptions *options) {
     Allocator *allocator        = getArenaAllocator();
     if (!allocator) return NULL;
 
@@ -931,6 +937,14 @@ ZState *makestate() {
 
     self->homePath              = getHomePath(allocator);
     self->allocator             = allocator;
+    if (options) self->options  = *options;
+
+    if (self->options.pool) {
+        self->pool              = self->options.pool;
+    } else {
+        self->pool              = pool_create(allocator, self->options.jobs);
+        self->ownsPool          = true;
+    }
 
     init_keywords(self);
     init_shards(self);
@@ -952,6 +966,10 @@ void freestate(ZState *state) {
 
     for (usize i = 0; i < veclen(state->workspaces); i++)
         free_workspace(state->workspaces[i]);
+
+    /* The pool lives in the state's arena: stop its workers before freeing it. */
+    if (state->ownsPool) pool_destroy(state->pool);
+    state->pool = NULL;
 
     adestroy(state->allocator);
     afree(heapAllocator, state);
@@ -1197,7 +1215,7 @@ ZDiagnostic get_diagnostics(ZDiagCode code) {
 
 static void printLog(ZWorkspace *ws, ZLog *log) {
     if (log->filename) printf("  %s", log->filename);
-    if (ws->state->cli.debug) {
+    if (ws->state->options.debug) {
         printf("[%s:%d]", log->src_file, log->src_line);
     }
     printf(":");
@@ -1211,7 +1229,7 @@ static void printLog(ZWorkspace *ws, ZLog *log) {
 
     printf("\n  %s%s%s%s",
         COLOR_BOLD(ws),
-        ws->state->cli.noColor ? "" : colors[log->level],
+        ws->state->options.noColor ? "" : colors[log->level],
         levels[log->level],
         COLOR_RESET(ws));
 
@@ -1223,7 +1241,7 @@ static void printLog(ZWorkspace *ws, ZLog *log) {
             COLOR_RESET(ws));
     printf(": %s\n", log->message);
 
-    if (log->token) printLineHighlight(ws, log->token, ws->state->cli.noColor ? "" : colors[log->level]);
+    if (log->token) printLineHighlight(ws, log->token, ws->state->options.noColor ? "" : colors[log->level]);
 
     /* Cause chain: each note may point at its own span. */
     for (usize i = 0; i < veclen(log->notes); i++) {

@@ -102,11 +102,14 @@ int main(void) {
     log_fmt("START", "zinc-lsp started");
 
     Allocator *allocator = getArenaAllocator();
+    /* One pool for the server's whole life: every analysis state borrows it. */
+    ZPool *pool = pool_create(allocator, 0);
     LspContext *ctx = copy(allocator, ((LspContext){
         .allocator  = allocator,
-        .state      = create_workspace(makestate(), NULL)
+        .state      = create_workspace(
+            makestate(&(ZStateOptions){ .pool = pool }), NULL, NULL
+        )
     }));
-    ctx->state->state->pool = pool_create(allocator, 0);
 
     for (;;) {
         size_t len = 0;

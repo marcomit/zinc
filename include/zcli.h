@@ -18,7 +18,8 @@ typedef enum {
     Z_CMD_NEEDS_INPUT = 1 << 0x00
 } ZCliFlags;
 
-typedef ZErrorCode (*ZCliCallback)(ZWorkspace *);
+typedef struct ZArgs ZArgs;
+typedef ZErrorCode (*ZCliCallback)(ZWorkspace *, const ZArgs *);
 typedef struct ZCliCommand ZCliCommand;
 struct ZCliCommand {
     const char      *name;
@@ -37,7 +38,28 @@ struct ZCliCommand {
 };
 
 
-bool loadOptions(ZWorkspace *, const ZCliCommand *, int, char **);
+/* The command line, parsed before any ZState exists, so the state and the
+ * workspace are created already configured. */
+struct ZArgs {
+    /* Owns what parsing allocates (inputs, -l/-L/-Xlinker strings). `build`
+     * borrows from it, so free the args after the workspace. */
+    Allocator           *allocator;
+    char                *program;
+    const ZCliCommand   *cmd;
+
+    ZStateOptions       state;
+    ZBuildOptions       build;
+
+    /* Positional arguments (e.g. the entry file). */
+    vec(char *)         inputs;
+    bool                dumpAst;
+};
+
+/* Fills `out` from argv. On failure prints the reason and usage, and returns
+ * the exit code (Z_INVALID_COMMAND); `out` then needs no freeArgs. */
+ZErrorCode parseArgs(int argc, char **argv, ZArgs *out);
+void freeArgs(ZArgs *);
+
 const ZCliCommand *getCmd(int *, char ***);
 void usage(char *);
 

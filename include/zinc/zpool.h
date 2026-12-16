@@ -15,6 +15,7 @@ typedef void (*ZTaskFn)(ZTaskCtx *);
 typedef struct ZPool ZPool;
 
 ZPool *pool_create(Allocator *allocator, usize threads);
+int pool_create_group(ZPool *);
 void pool_submit(ZPool *pool, int group, ZTaskFn fn, void *ctx);
 void pool_wait(ZPool *pool, int group);
 void pool_destroy(ZPool *pool);

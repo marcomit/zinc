@@ -1,3 +1,4 @@
+#include "zinc/zpool.h"
 #include "zinc/zinc.h"
 #include "zmem.h"
 
@@ -24,6 +25,7 @@ struct ZPool {
     pthread_mutex_t mutex;
     pthread_cond_t  not_empty;
     pthread_cond_t  all_done;
+    vec(usize)      groups;
 };
 
 static inline int thread_count() {
@@ -67,12 +69,11 @@ static void *pool_worker(void *arg) {
 }
 
 ZPool *pool_create(Allocator *allocator, usize max_jobs) {
-    ZPool *pool     = aalloc(allocator, sizeof(ZPool));
     if (max_jobs == 0) max_jobs = thread_count();
-    *pool = (ZPool){
+    ZPool *pool = copy(allocator, ((ZPool){
         .allocator  = heapAllocator,
         .max_jobs   = max_jobs
-    };
+    }));
 
     pthread_mutex_init(&pool->mutex, NULL);
     pthread_cond_init(&pool->all_done, NULL);
@@ -101,6 +102,11 @@ ZPool *pool_create(Allocator *allocator, usize max_jobs) {
     vecsetlen(pool->threads, started);
 
     return pool;
+}
+
+int pool_create_group(ZPool *pool) {
+    vecpushwith(pool->groups, 0, pool->allocator);
+    return (int)veclen(pool->groups) - 1;
 }
 
 void pool_submit(ZPool *pool, int group, ZTaskFn func, void *ctx) {

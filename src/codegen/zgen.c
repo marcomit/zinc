@@ -260,7 +260,7 @@ void labelCnt(ZCodegen *ctx) {
  */
 char *labelTok(ZCodegen *ctx, ZToken *tok) {
     LABEL_RESET(ctx);
-    if (ctx->state->state->cli.debug && tok) {
+    if (ctx->state->state->options.debug && tok) {
         char *str = stoken(tok);
         vecunion(ctx->str, str, strlen(str));
         vecpush(ctx->str, 0);
@@ -272,7 +272,7 @@ char *labelTok(ZCodegen *ctx, ZToken *tok) {
 
 char *labelStr(ZCodegen *ctx, char *msg) {
     LABEL_RESET(ctx);
-    if (ctx->state->state->cli.debug && msg) {
+    if (ctx->state->state->options.debug && msg) {
         return msg;
     }
     labelCnt(ctx);
