@@ -3379,6 +3379,63 @@ static ZMIRValueRef genInterpolation(ZCodegen *ctx, ZNode *node) {
     return stack->stack;
 }
 
+static ZMIRValueRef genMatch(ZCodegen *ctx, ZNode *node) {
+    ZType *condType         = node->match.cond->resolved;
+    ZMIRValueRef condPtr    = genAddressable(ctx, node->match.cond);
+    if (!condPtr) return NULL;
+    usize armLen            = veclen(node->match.arms);
+    ZMIRTypeRef resType     = genType(ctx, node->resolved);
+
+    ZMIRValueRef *values        = aalloc(
+        get_allocator(ctx), sizeof(ZMIRValueRef) * (armLen + 1));
+    ZMIRBasicBlockRef *ends     = aalloc(
+        get_allocator(ctx), sizeof(ZMIRBasicBlockRef) * (armLen + 1));
+    ZMIRBasicBlockRef *blocks   = aalloc(
+        get_allocator(ctx), sizeof(ZMIRBasicBlockRef) * (armLen + 1));
+
+    blocks[0] = ZMIRGetInsertBlock(ctx->builder);
+    for (usize i = 1; i <= armLen; i++) blocks[i] = makeblock(ctx, "matcharm");
+
+    ZMIRBasicBlockRef nomatch   = blocks[armLen];
+    ZMIRBasicBlockRef merge     = makeblock(ctx, "match.end");
+
+    for (usize i = 0; i < armLen; i++) {
+        ZNode *arm = node->match.arms[i];
+        ZMIRBasicBlockRef block = blocks[i];
+        ZMIRPositionBuilderAtEnd(ctx->builder, block);
+        ZMIRValueRef matchArm = genMatchCond(
+            ctx, condType, arm->matchArm.pattern, condPtr
+        );
+
+        ZMIRBasicBlockRef exprBlock = makeblock(ctx, "match.block");
+
+        makecondbr(ctx->builder, matchArm, exprBlock, blocks[i+1]);
+        ZMIRPositionBuilderAtEnd(ctx->builder, exprBlock);
+        beginScope(Z_SCOPE_BLOCK, ctx);
+        putDestructuredPatternInStack(
+            ctx, node->match.cond->resolved, arm->matchArm.pattern, condPtr);
+
+        values[i]   = genExpr(ctx, arm->matchArm.expr);
+        endScope(ctx);
+        ends[i]     = ZMIRGetInsertBlock(ctx->builder);
+        makebr(ctx->builder, merge);
+    }
+
+    ZMIRPositionBuilderAtEnd(ctx->builder, nomatch);
+
+    values[armLen]  = ZMIRConstNull(resType);
+    ends[armLen]    = nomatch;
+    makebr(ctx->builder, merge);
+
+    ZMIRPositionBuilderAtEnd(ctx->builder, merge);
+
+    ZMIRValueRef phi = ZMIRBuildPhi(
+        ctx->builder, genType(ctx, node->resolved), label(ctx, "match.value")
+    );
+    ZMIRAddIncoming(phi, values, ends, armLen + 1);
+    return phi;
+}
+
 ZMIRValueRef genExpr(ZCodegen *ctx, ZNode *node) {
     ZMIRValueRef res = NULL;
     /* Only a type expression has a denoted type; a variable of type `type`
@@ -3388,6 +3445,7 @@ ZMIRValueRef genExpr(ZCodegen *ctx, ZNode *node) {
         return genTypeType(ctx, node);
     }
     switch (node->type) {
+    case NODE_MATCH:            res = genMatch          (ctx, node); break;
     case NODE_TYPE:             res = genTypeType       (ctx, node); break;
     case NODE_CALL:             res = genCall           (ctx, node); break;
     case NODE_CAST:             res = genCast           (ctx, node); break;

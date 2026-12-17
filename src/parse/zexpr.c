@@ -121,6 +121,8 @@ ZNode *parsePrimary(ZParser *parser) {
         }
     } else if (check(parser, TOK_FN)) {
         return parseAnonFunc(parser);
+    } else if (check(parser, TOK_MATCH)) {
+        return parseMatch(parser);
     } else if (checkMask(parser, TOK_SIGNED | TOK_UNSIGNED | TOK_FLOAT)) {
         return parseTypeAsExpr(parser);
     }
@@ -963,7 +965,6 @@ ZNode *parseExpr(ZParser *parser) {
 
     switch (curr->type) {
     case TOK_IF:        res = parseIf(parser);              break;
-    case TOK_MATCH:     res = parseMatch(parser);           break;
     case TOK_WITH:      res = parseCapabilityBlock(parser); break;
     case TOK_OPT:       res = parseTypeAsExpr(parser);      break;
     default:            res = parseOrGrammar(

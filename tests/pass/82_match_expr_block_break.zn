@@ -1,0 +1,32 @@
+printf :: foreign fn (*char, ..) void
+
+Op :: enum {
+    Add
+    Sub
+    Mul
+}
+
+apply :: fn (op: Op, a: i64, b: i64) i64 {
+    return match op {
+        .Add do { break a + b },
+        .Sub do {
+            d := a - b
+            break if d < 0 do -d else d
+        },
+        .Mul do {
+            r: i64 = 0
+            for i in 0 .. b {
+                r += a
+            }
+            break r
+        }
+    }
+}
+
+main :: fn () i32 {
+    printf("%ld\n", apply(.Add, 3, 4))
+    printf("%ld\n", apply(.Sub, 3, 10))
+    printf("%ld\n", apply(.Sub, 10, 3))
+    printf("%ld\n", apply(.Mul, 6, 7))
+    return 0
+}

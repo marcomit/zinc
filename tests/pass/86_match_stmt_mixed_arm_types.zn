@@ -1,0 +1,26 @@
+printf :: foreign fn (*char, ..) void
+
+Ev :: enum {
+    Key(i64)
+    Click
+    Quit
+}
+
+count :: fn () i64 -> 7
+
+handle :: fn (e: Ev) {
+    match e {
+        .Key(k)     do printf("key %ld\n", k),
+        .Click      do count(),
+        .Quit       do {
+            printf("quit\n")
+        }
+    }
+}
+
+main :: fn () i32 {
+    handle(.Key(65))
+    handle(.Click)
+    handle(.Quit)
+    return 0
+}

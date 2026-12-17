@@ -213,6 +213,8 @@ DIAG(Z305F, Z_ERROR,    "Expected a module identifier", NULL)
 DIAG(Z3060, Z_ERROR,    "'%s' not found in the module", NULL)
 DIAG(Z3061, Z_ERROR,    "'%s' is a static function, facet implementation rejects it", NULL)
 DIAG(Z3062, Z_ERROR,    "Expected '%s', got '%s'", "Inside a facet impl, all methods must have the same receiver type")
+DIAG(Z3063, Z_ERROR,    "Match expression must have the same type on every arm", NULL)
+DIAG(Z3064, Z_ERROR,    "Match expression must have a default case!", NULL)
 
 /* ---------------- Code generation (src/codegen/) ---------------- */
 DIAG(Z4001, Z_ERROR,    "unknown primitive type '%s'", NULL)

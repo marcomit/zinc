@@ -1,0 +1,29 @@
+printf :: foreign fn (*char, ..) void
+
+Cell :: enum {
+    White
+    Black
+    Empty
+}
+
+name :: fn (c: Cell) []char {
+    return match c {
+        .White  do "white",
+        .Black  do "bk",
+        _       do "empty cell"
+    }
+}
+
+main :: fn () i32 {
+    printf("%s\n", name(.White).ptr)
+    printf("%s\n", name(.Black).ptr)
+    printf("%s\n", name(.Empty).ptr)
+
+    s: []char = match 2 {
+        1 do "one",
+        2 do "two",
+        _ do "many"
+    }
+    printf("%s %ld\n", s.ptr, s.len)
+    return 0
+}

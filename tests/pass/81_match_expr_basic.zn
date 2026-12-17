@@ -1,0 +1,30 @@
+printf :: foreign fn (*char, ..) void
+
+Cell :: enum {
+    White
+    Black
+    Empty
+}
+
+score :: fn (c: Cell) i64 {
+    return match c {
+        .White  do 1,
+        .Black  do 2,
+        _       do 0
+    }
+}
+
+main :: fn () i32 {
+    a: Cell = .White
+    b: Cell = .Black
+    e: Cell = .Empty
+
+    x: i64 = match a {
+        .White  do 10,
+        .Black  do 20,
+        _       do 30
+    }
+    printf("%ld\n", x)
+    printf("%ld %ld %ld\n", score(a), score(b), score(e))
+    return 0
+}
