@@ -6,28 +6,26 @@
 static ZNode *parseVarFrom(ZParser *parser, ZVarDestructPattern *p) {
     ZType *type = NULL;
     ZNode *expr = NULL;
-    bool constant = false, uninit = false;
+    bool constant = false, uninit = false, hasInit = true;
     if (check(parser, TOK_ASSIGN) || check(parser, TOK_DOUBLE_COLON)) {
-        if (check(parser, TOK_DOUBLE_COLON)) constant = true;
+        constant = check(parser, TOK_DOUBLE_COLON);
         consume(parser);
-
-        if (check(parser, TOK_OPT)) {
-            uninit = true;
-            if (!constant) zlog(parser->state, peek(parser), Z202B);
-            consume(parser);
-        } else {
-            expr = parseExpr(parser);
-            if (!expr && !constant) zlog(parser->state, peek(parser), Z202B);
-        }
-
-
+        hasInit = true;
     } else if (match(parser, TOK_COLON)) {
         type = parseType(parser);
         guard(type);
-        if (match(parser, TOK_EQ)) expr = parseMultiExpr(parser);
-    } else {
-        return NULL;
+        hasInit = match(parser, TOK_EQ);
+    } else return NULL;
+
+    if (hasInit && check(parser, TOK_OPT)) {
+        uninit = true;
+        if (!type && !constant) zlog(parser->state, peek(parser), Z202B);
+        consume(parser);
+    } else if (hasInit) {
+        expr = parseExpr(parser);
+        if (!expr && !constant) zlog(parser->state, peek(parser), Z202B);
     }
+
     ZNode *v = makenodevar(parser->allocator, p, type, expr);
     v->varDecl.constant = constant;
     v->varDecl.uninit   = uninit;
@@ -235,25 +233,34 @@ ZNode *parseMatch(ZParser *parser) {
 
 ZNode *parseBlockOrInline(ZParser *parser, bool wrap) {
     ZToken *start = peek(parser);
-    if (match(parser, TOK_DO)) {
-        ZNode *expr = parseExpr(parser);
-        if (!expr) {
-            zlog(parser->state, peek(parser), Z2013);
-            return NULL;
-        }
-        if (!wrap) return expr;
-        ZNode *body = makenode(parser->allocator, NODE_BLOCK);
-        body->tok = start;
-        vecpush(body->block.children, expr);
-        return setspan(parser, body, start);
-    } else if (check(parser, TOK_LBRACKET) || check(parser, TOK_HASHTAG)) {
-        return parseBlock(parser);
-    } else {
+    if (!start) return NULL;
+
+    ZNode *res = NULL;
+    switch (start->type) {
+    case TOK_LBRACKET:
+    case TOK_HASHTAG:   res = parseBlock(parser);       break;
+    case TOK_BREAK:     res = parseBreak(parser);       break;
+    case TOK_CONTINUE:  res = parseContinue(parser);    break;
+    case TOK_MATCH:     res = parseMatch(parser);       break;
+    case TOK_IF:        res = parseIf(parser);          break;
+    case TOK_FOR:       res = parseLoops(parser);       break;
+    case TOK_DO: {
+        consume(parser);
+        res = parseStmt(parser);
+        break;
+    }
+    default:
         zlog(parser->state, peek(parser), Z2015);
         return NULL;
     }
-}
 
+    if (!res) return NULL;
+    if (!wrap) return res;
+    ZNode *body = makenode(parser->allocator, NODE_BLOCK);
+    body->tok = start;
+    vecpush(body->block.children, res);
+    return setspan(parser, body, start);
+}
 
 ZNode *parseBlock(ZParser *parser) {
     ZToken *start   = peek(parser);

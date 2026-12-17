@@ -1,5 +1,7 @@
-WIN_SCORE :: 100000
+rl :: #import "raylib"
 
+WIN_SCORE :: 100000
+BLOCK :: 20
 bitboard :: type u64
 
 GameStatus :: enum {
@@ -71,20 +73,14 @@ get_cell :: fn (p: i32) Cell with b: *Board {
 get_col :: fn (col: i32) i32 with b: *Board {
     if col < 0 or col > 6 return -1
     merged: u64 = b.white | b.black
-    for i in 0..6 {
-        if (merged & (shift(i * 7 + col))) == 0 return i
-    }
+    for i in 0..6 do if (merged & (shift(i * 7 + col))) == 0 return i
     return -1
 }
 
 set_cell :: fn (p: i32, val: Cell) with b: *Board {
     match val {
-        .White {
-            b.white |= shift(p)
-        },
-        .Black {
-            b.black |= shift(p)
-        },
+        .White do b.white |= shift(p),
+        .Black do b.black |= shift(p),
         .Empty {
             b.white &= ~shift(p)
             b.black &= ~shift(p)
@@ -285,8 +281,8 @@ eval_max :: fn (player: Cell, depth: i32, alpha: i64, beta: i64) i64 with *Board
 }
 
 OptimalPlayer :: struct { depth: i32 }
-*OptimalPlayer self :: impl(Player) {
-    move :: fn (b: *Board) i32 {
+OptimalPlayer :: impl(Player) {
+    move :: fn (*self, b: *Board) i32 {
         player := b.turn
         col: i32 = -1
         max_score := -2 * WIN_SCORE
@@ -310,63 +306,58 @@ OptimalPlayer :: struct { depth: i32 }
 scanf :: foreign fn (*char, ..) i32
 printf :: foreign fn (*char, ..) void
 HumanPlayer :: struct { }
-*HumanPlayer self :: impl(Player) {
-    move :: fn (_: *Board) i32 {
-        col: i32 = ?
-        printf("user: ")
-        if scanf("%d", &col) != 1 return -1
-        return col
+HumanPlayer :: impl(Player) {
+    move :: fn (*self, _: *Board) i32 {
+        for c in 0..7 do if rl.IsKeyPressed(49 + c) return c
+        return -1
     }
 }
 
 print_board :: fn () with *Board {
+    rl.BeginDrawing()
+    defer rl.EndDrawing()
+    rl.ClearBackground(rl.rgb(0, 90, 180))
+
+    radius := (BLOCK / 2 - 2) as f32
     for r in 0..6 {
-        row := 5 - r
         for col in 0..7 {
-            match get_cell(row * 7 + col) {
-                .White { printf("X ") },
-                .Black { printf("O ") },
-                .Empty { printf(". ") }
+            color := match get_cell((5 - r) * 7 + col) {
+                .White do rl.rgb(240, 240, 240),
+                .Black do rl.rgb(30, 30, 30),
+                .Empty do rl.rgb(0, 45, 100)
             }
+            rl.DrawCircle(col * BLOCK + BLOCK / 2, r * BLOCK + BLOCK / 2, radius, color)
         }
-        printf("\n")
     }
 }
 
-game_loop :: fn (white: Player, black: Player) with Allocator, b: *Board {
+game_loop :: fn (with b: *Board, white: Player, black: Player) with Allocator {
     players: [2]Player = [white, black]
     current := 0
 
-    for .Playing := get_status() {
-        col := players[current].move(b)
-        if col < 0 {
-            printf("No input, quitting\n")
-            return
+    WIDTH := BLOCK * 7
+    HEIGHT := BLOCK * 6
+    rl.InitWindow(WIDTH, HEIGHT, "Connected four")
+    defer rl.CloseWindow()
+
+    rl.SetTargetFPS(60)
+    for not rl.WindowShouldClose() {
+        if .Playing := get_status() {
+            col := players[current].move(b)
+            if make_move(col) != -1 do current = (current + 1) % players.len
         }
-        if make_move(col) == -1 {
-            printf("Invalid column %d\n", col)
-            continue
-        }
-        printf("col: %d\n", col)
         print_board()
-        current = (current + 1) % players.len
     }
 
-    status := get_status()
-    if .Win(c) := status {
-        if .White := c { printf("X wins\n") } else { printf("O wins\n") }
-    } else {
-        printf("Draw\n")
+    match get_status() {
+        .Win(.White)    do printf("X wins\n"),
+        .Win(.Black)    do printf("O wins\n"),
+        _               do printf("Draw\n")
     }
 }
 
 main :: fn () i32 {
-    ai := OptimalPlayer{ depth = 10 }
-    human := HumanPlayer{}
-    with GeneralPurposeAllocator.new() {
-        with Board.new() {
-            game_loop(&human, &ai)
-        }
-    }
+    with GeneralPurposeAllocator.new()
+    game_loop(Board.new(), &HumanPlayer{}, &OptimalPlayer{ depth = 10 })
     return 0
 }

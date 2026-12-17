@@ -1,0 +1,27 @@
+pub InitWindow          :: foreign fn (i32, i32, *char) void
+pub CloseWindow         :: foreign fn () void
+pub SetTargetFPS        :: foreign fn (i32) void
+pub WindowShouldClose   :: foreign fn () i32
+pub BeginDrawing        :: foreign fn () void
+pub EndDrawing          :: foreign fn () void
+pub ClearBackground     :: foreign fn (Color) void
+pub DrawRectangleV      :: foreign fn (Rect, Color) void
+pub IsKeyPressed        :: foreign fn (i32) i32
+pub DrawText            :: foreign fn (*char, i32, i32, i32, Color) void
+pub TextFormat          :: foreign fn (*char, ..) *char
+pub DrawCircleV         :: foreign fn (Vec2, f32, u32) void
+pub DrawCircle          :: foreign fn (i32, i32, f32, Color) void
+
+pub Color :: type u32
+
+pub rgb :: fn (r: i32, g: i32, b: i32) Color {
+    return ((255 as u32) << 24) | ((b as u32) << 16) | ((g as u32) << 8) | (r as u32)
+}
+
+pub Vec2 :: struct {
+    x: f32
+    y: f32
+}
+pub Rect :: struct {
+
+}
