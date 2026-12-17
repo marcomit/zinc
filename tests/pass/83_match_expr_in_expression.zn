@@ -1,0 +1,21 @@
+printf :: foreign fn (*char, ..) void
+
+Dir :: enum {
+    Up
+    Down
+}
+
+main :: fn () i32 {
+    d: Dir = .Down
+    base: i64 = 100
+
+    printf("%ld\n", match d { .Up do 1 as i64, .Down do -1 as i64 })
+
+    moved: i64 = base + match d { .Up do 5, .Down do -5 }
+    printf("%ld\n", moved)
+
+    if match d { .Up do false, .Down do true } {
+        printf("down\n")
+    }
+    return 0
+}

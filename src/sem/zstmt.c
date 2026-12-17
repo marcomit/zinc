@@ -1,3 +1,5 @@
+#include "zinc/znode.h"
+#include "zinc/ztok.h"
 #include "zsem.h"
 
 
@@ -410,12 +412,11 @@ static bool patternEq(ZWorkspace *state, ZVarDestructPattern *a, ZVarDestructPat
     }
 }
 
-static void analyzeMatchStmt(ZThreadSem *ctx, ZNode *curr) {
+static void analyzeMatch(ZThreadSem *ctx, ZNode *curr) {
     ZType *condType = resolveType(ctx, curr->match.cond, NULL);
     condType = resolveTypeRef(ctx, condType);
     if (!condType) return;
-
-    ZNode **arms = curr->match.arms;
+    vec(ZNode *) arms = curr->match.arms;
     for (usize i = 0; i < veclen(arms); i++) {
         ZNode *arm = arms[i];
 
@@ -434,13 +435,60 @@ static void analyzeMatchStmt(ZThreadSem *ctx, ZNode *curr) {
 
         beginScope(ctx, arm);
         putVarPattern(ctx, arm, condType, arm->matchArm.pattern, true);
-        if (arm->matchArm.expr->type == NODE_BLOCK) {
-            analyzeBlock(ctx, arm->matchArm.expr, false);
+
+        ZNode *expr = arm->matchArm.expr;
+
+        if (expr->type == NODE_BLOCK) {
+            analyzeBlock(ctx, expr, false);
         } else {
-            resolveType(ctx, arm->matchArm.expr, NULL);
+            resolveType(ctx, expr, NULL);
         }
         endScope(ctx);
     }
+}
+
+ZType *resolveMatch(ZThreadSem *ctx, ZNode *curr, ZType *inferred) {
+    ZType *condType = resolveType(ctx, curr->match.cond, NULL);
+    condType = resolveTypeRef(ctx, condType);
+    if (!condType) return NULL;
+
+    vec(ZNode *) arms   = curr->match.arms;
+    ZType *prev         = NULL;
+    bool defaultArm     = false;
+    vec(ZVarDestructPattern *) patterns = NULL;
+    vecreservewith(patterns, veclen(arms), ctx->allocator);
+
+    for (usize i = 0; i < veclen(arms); i++) {
+        ZNode *arm = arms[i];
+        vecpush(patterns, arm->matchArm.pattern);
+
+        if (!arm->matchArm.expr) {
+            zlog(ctx->state, arm->tok, Z3046);
+            continue;
+        }
+
+        for (usize j = 0; j < i; j++) {
+            if (patternEq(ctx->state,
+                arms[i]->matchArm.pattern,
+                arms[j]->matchArm.pattern)) {
+                zlog(ctx->state, arms[i]->matchArm.pattern->tok, Z3047, j, i);
+            }
+        }
+
+        beginScope(ctx, arm);
+        putVarPattern(ctx, arm, condType, arm->matchArm.pattern, true);
+
+        ZType *res = resolveType(ctx, arm->matchArm.expr, inferred);
+        endScope(ctx);
+
+        if (!prev) prev = res;
+        else if (!typesEqual(prev, res)) {
+            zlog(ctx->state, arm->matchArm.pattern->tok, Z3063);
+        }
+    }
+    vecfree(patterns);
+
+    return prev;
 }
 
 static void analyzeForIn(ZThreadSem *ctx, ZNode *curr, ZType *inferred) {
@@ -539,7 +587,7 @@ void analyzeStmt(ZThreadSem *ctx, ZNode *curr) {
     case NODE_BLOCK:        analyzeBlock(ctx, curr, true);          break;
     case NODE_DEFER:        analyzeStmt(ctx, curr->deferStmt.expr); break;
     case NODE_RETURN:       analyzeReturn(ctx, curr);               break;
-    case NODE_MATCH:        analyzeMatchStmt(ctx, curr);            break;
+    case NODE_MATCH:        analyzeMatch(ctx, curr);                break;
     case NODE_CAPABILITY:   analyzeCapability(ctx, curr);           break;
     case NODE_FORIN:        analyzeForIn(ctx, curr, NULL);          break;
 

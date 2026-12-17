@@ -26,21 +26,22 @@ static inline bool isOptionalPointer(ZType *t) {
             isTypeKind(t->optional, Z_TYPE_POINTER);
 }
 
-void analyzeStruct           (ZThreadSem *, ZNode *);
-void analyzeEnum             (ZThreadSem *, ZNode *);
-void analyzeTypedef          (ZThreadSem *, ZNode *);
-void analyzeStmt             (ZThreadSem *, ZNode *);
-void analyzeBlock            (ZThreadSem *, ZNode *, bool);
-void analyzeNamespace        (ZThreadSem *, ZNode *);
-void analyzeFuncArgs         (ZThreadSem *, ZType **, ZNode **, ZType **);
-bool satisfyFacet            (ZThreadSem *, ZType *, ZType *);
-ZType *resolveTypeRef        (ZThreadSem *, ZType *);
-void checkFunctionUsedAsValue(ZThreadSem *, ZNode *);
-ZFuncTable *resolveFuncTable (ZThreadSem *, ZType *);
-ZType *resolveType           (ZThreadSem *, ZNode *, ZType *);
-ZSymbol *resolve             (ZThreadSem *, ZToken *);
-ZCastInfo typesCompatible    (ZThreadSem *, ZType *, ZType *);
-ZType *resolveLiteralType    (ZThreadSem *, ZToken *, ZType *);
+void analyzeStruct              (ZThreadSem *, ZNode *);
+void analyzeEnum                (ZThreadSem *, ZNode *);
+void analyzeTypedef             (ZThreadSem *, ZNode *);
+void analyzeStmt                (ZThreadSem *, ZNode *);
+void analyzeBlock               (ZThreadSem *, ZNode *, bool);
+void analyzeNamespace           (ZThreadSem *, ZNode *);
+void analyzeFuncArgs            (ZThreadSem *, ZType **, ZNode **, ZType **);
+bool satisfyFacet               (ZThreadSem *, ZType *, ZType *);
+ZType *resolveTypeRef           (ZThreadSem *, ZType *);
+void checkFunctionUsedAsValue   (ZThreadSem *, ZNode *);
+ZFuncTable *resolveFuncTable    (ZThreadSem *, ZType *);
+ZType *resolveType              (ZThreadSem *, ZNode *, ZType *);
+ZSymbol *resolve                (ZThreadSem *, ZToken *);
+ZType *resolveMatch             (ZThreadSem *, ZNode *, ZType *);
+ZCastInfo typesCompatible       (ZThreadSem *, ZType *, ZType *);
+ZType *resolveLiteralType       (ZThreadSem *, ZToken *, ZType *);
 
 ZCapabilityCast *analyzeCapabilities(ZThreadSem *ctx, ZToken *start, ZType **capabilities);
 void beginScope(ZThreadSem *ctx, ZNode *curr);

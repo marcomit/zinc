@@ -1,0 +1,23 @@
+printf :: foreign fn (*char, ..) void
+
+Suit :: enum {
+    Red
+    Black
+}
+
+Rank :: enum {
+    Low
+    High
+}
+
+value :: fn (s: Suit, r: Rank) i64 -> match s {
+    .Red    do match r { .Low do 1, .High do 2 },
+    .Black  do match r { .Low do 10, .High do 20 }
+}
+
+main :: fn () i32 {
+    printf("%ld %ld %ld %ld\n",
+        value(.Red, .Low), value(.Red, .High),
+        value(.Black, .Low), value(.Black, .High))
+    return 0
+}

@@ -1,0 +1,20 @@
+printf :: foreign fn (*char, ..) void
+
+Shape :: enum {
+    Square(i64)
+    Rect(i64, i64)
+    Dot
+}
+
+area :: fn (s: Shape) i64 -> match s {
+    .Square(side)   do side * side,
+    .Rect(w, h)     do w * h,
+    .Dot            do (0 as i64)
+}
+
+main :: fn () i32 {
+    printf("%ld\n", area(.Square(4)))
+    printf("%ld\n", area(.Rect(3, 5)))
+    printf("%ld\n", area(.Dot))
+    return 0
+}

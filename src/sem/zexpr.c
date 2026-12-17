@@ -1,3 +1,4 @@
+#include "zinc/znode.h"
 #include "zsem.h"
 
 static ZType *resolveEnumLit        (ZThreadSem *, ZNode *, ZType *);
@@ -1119,7 +1120,6 @@ static ZType *resolveBlock(ZThreadSem *ctx, ZNode *block, ZType *inferred) {
         }
     }
     endScope(ctx);
-
     if (!breakType) {
         zlog(ctx->state, block->tok, Z3022);
     }
@@ -1373,6 +1373,7 @@ ZType *resolveType(ZThreadSem *ctx, ZNode *curr, ZType *inferred) {
     ZType *result = NULL;
 
     switch (curr->type) {
+    case NODE_MATCH:        result = resolveMatch           (ctx, curr, inferred);      break;
     case NODE_BLOCK:        result = resolveBlock           (ctx, curr, inferred);      break;
     case NODE_CALL:         result = resolveFuncCall        (ctx, curr, inferred);      break;
     case NODE_UNARY:        result = resolveUnary           (ctx, curr, inferred);      break;

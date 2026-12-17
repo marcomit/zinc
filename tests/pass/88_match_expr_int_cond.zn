@@ -1,0 +1,16 @@
+printf :: foreign fn (*char, ..) void
+
+fizz :: fn (n: i64) i64 -> match n % 15 {
+    0 do 15,
+    3 do 3,
+    5 do 5,
+    _ do 0
+}
+
+main :: fn () i32 {
+    for i in 1 .. 16 {
+        printf("%ld ", fizz(i))
+    }
+    printf("\n")
+    return 0
+}
