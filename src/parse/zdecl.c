@@ -218,6 +218,11 @@ static inline void checkOptFieldsAtEnd(ZParser *parser, ZNode **fields) {
     }
 }
 
+void setFieldsIndex(vec(ZNode *) fields) {
+    for (usize i = 0; i < veclen(fields); i++)
+        fields[i]->field.index = (int)i;
+}
+
 /* The caller must handle:
  * - the mangling name.
  * - the receiver node if it is a receiver function.
@@ -239,10 +244,11 @@ ZNode *parseFuncDecl(ZParser *parser,
         generics = parseGenericsDecl(parser);
     }
 
-    ZNode **args = parseGenericList(parser,
+    vec(ZNode *) args = parseGenericList(parser,
         TOK_LPAREN,         TOK_RPAREN,
         parseFuncField,  true
     );
+    setFieldsIndex(args);
 
     if (veclen(args) && args[0]->type == NODE_FUNC_FIELD) {
         receiver = args[0];

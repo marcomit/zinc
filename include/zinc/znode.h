@@ -281,6 +281,10 @@ struct ZNode {
             ZType   *type;
             ZToken  *identifier;
             ZNode   *defaultValue;
+
+            // Tipically a field is stored in a list of fields (arguments, struct fields etc)
+            // and this is the index inside that list.
+            int     index;
             bool    with;
         } field;
 
