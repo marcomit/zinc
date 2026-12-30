@@ -1078,6 +1078,9 @@ static ZCapabilityCast lookupScopedCapability(ZThreadSem *ctx, ZType *required) 
 
     ZNode *node = veclast(cc[c.index]->nodes);
     c.node = implicitCast(ctx, node, c.cast.promoted);
+
+    if (required->kind == Z_TYPE_OPTIONAL)
+        c.node = implicitCast(ctx, c.node, required);
     return c;
 }
 
@@ -1095,7 +1098,15 @@ vec(ZCapabilityCast) analyzeCapabilities(ZThreadSem *ctx, ZToken *start, ZType *
             ctx, capabilities[i]
         );
         if (!reference.node) {
-            zlog(ctx->state, start, Z00A4, stype(capabilities[i]));
+            if (capabilities[i]->kind != Z_TYPE_OPTIONAL) {
+                zlog(ctx->state, start, Z00A4, stype(capabilities[i]));
+            } else {
+                reference.cast = (ZCastInfo){
+                    .to         = capabilities[i],
+                    .kind       = Z_CAST_NONE,
+                    .promoted   = capabilities[i],
+                };
+            }
         }
         vecpush(capabilityRefs, reference);
     }

@@ -135,15 +135,12 @@ static ZMIRValueRef getZMIRValueRef(ZCodegen *ctx, const char *key) {
     return sym ? sym->value : NULL;
 }
 
-static ZMIRValueRef capabilityFieldPtr(ZCodegen *ctx, ZNode *cast, ZMIRValueRef ptr) {
-    ZMIRTypeRef type    = genType(ctx, cast->castExpr.info.from);
-    u32 *path           = cast->castExpr.fieldPath;
+static ZMIRValueRef buildCast(ZCodegen *ctx, ZMIRValueRef val, ZCastInfo info, u32 *fieldPath);
 
-    for (usize i = 0; i < veclen(path); i++) {
-        ptr = ZMIRBuildStructGEP2(ctx->builder, type, ptr, path[i], label(ctx, "cap.field"));
-        type = ZMIRStructGetTypeAtIndex(type, path[i]);
-    }
-    return ptr;
+static ZMIRValueRef buildCapabilityCast(ZCodegen *ctx, ZNode *node, ZType *from, ZMIRValueRef val) {
+    if (node->type != NODE_CAST || typesEqual(node->resolved, from)) return val;
+    val = buildCapabilityCast(ctx, node->castExpr.expr, from, val);
+    return buildCast(ctx, val, node->castExpr.info, node->castExpr.fieldPath);
 }
 
 static ZMIRValueRef getCapabilityRef(ZCodegen *ctx, ZCapabilityCast cast) {
@@ -1863,6 +1860,12 @@ static ZMIRValueRef genCall(ZCodegen *ctx, ZNode *node) {
     for (usize i = 0; i < veclen(node->call.capabilities); i++) {
         ZCapabilityCast cap = node->call.capabilities[i];
         if (!cap.node) {
+            ZType *to = cap.cast.to;
+            if (cap.cast.kind == Z_CAST_NONE && to && to->kind == Z_TYPE_OPTIONAL) {
+                if (isRuntimeParam(ctx->state, to))
+                    vecpush(args, buildCast(ctx, NULL, cap.cast, NULL));
+                continue;
+            }
             zlog(ctx->state, node->tok, Z9025);
             continue;
         } else if (!cap.node->tok) {
@@ -1877,15 +1880,12 @@ static ZMIRValueRef genCall(ZCodegen *ctx, ZNode *node) {
         if (!capability) {
             zlog(ctx->state, cap.node->tok, Z00A4, stoken(cap.node->tok));
         } else {
-            if (cap.node->type == NODE_CAST &&
-                cap.node->castExpr.info.kind == Z_CAST_FIELD) {
-                capability = capabilityFieldPtr(ctx, cap.node, capability);
-            }
             capability = ZMIRBuildLoad2(
                 ctx->builder,
-                genType(ctx, cap.node->resolved),
+                genType(ctx, cap.cast.from),
                 capability, label(ctx, cap.node->tok)
             );
+            capability = buildCapabilityCast(ctx, cap.node, cap.cast.from, capability);
         }
         vecpush(args, capability);
     }
@@ -2619,14 +2619,10 @@ static ZMIRValueRef genFacetConstruct(ZCodegen *ctx,
     return ZMIRBuildLoad2(ctx->builder, facetType, stack->stack, label(ctx, obj->tok));
 }
 
-static ZMIRValueRef castToOptional(ZCodegen *ctx, ZNode *node) {
-    ZType *from         = node->castExpr.info.from;
-    ZType *to           = node->castExpr.info.to;
+static ZMIRValueRef castToOptional(ZCodegen *ctx, ZMIRValueRef value, ZType *from, ZType *to) {
     ZMIRTypeRef toRef   = genType(ctx, to);
 
     if (from->kind == Z_TYPE_NONE) return ZMIRConstNull(toRef);
-
-    ZMIRValueRef value = genExpr(ctx, node->castExpr.expr);
 
     if (isPointer(from) ||
         typesEqual(from, to)) return value;
@@ -2653,17 +2649,36 @@ static ZMIRValueRef castToOptional(ZCodegen *ctx, ZNode *node) {
 }
 
 /*
- * Extract the '#as' field of a struct following the path computed by the
- * semantic analyzer (embedded fields are nested structs).
+ * @brief Build the cast described by info on val, a value of type info.from
+ * that is already generated.
+ *
+ * Only the casts that need nothing but the value are built here; the ones
+ * that need the expression or its pre-allocated slot (facet, array, sum,
+ * interpolation) are built by genCast from the node.
+ *
+ * fieldPath is the '#as' path computed by the semantic analyzer for
+ * Z_CAST_FIELD (embedded fields are nested structs), NULL otherwise.
+ * val may be NULL for none to an optional, since none has no value.
  */
-static ZMIRValueRef castStructField(ZCodegen *ctx, ZNode *node) {
-    ZMIRValueRef val = genExpr(ctx, node->castExpr.expr);
-    u32 *path        = node->castExpr.fieldPath;
-    for (usize i = 0; val && i < veclen(path); i++) {
-        val = ZMIRBuildExtractValue(
-            ctx->builder, val, path[i], label(ctx, "cast.field"));
+static ZMIRValueRef buildCast(ZCodegen *ctx, ZMIRValueRef val, ZCastInfo info, u32 *fieldPath) {
+    if (info.kind == Z_CAST_NONE && info.to && info.to->kind == Z_TYPE_OPTIONAL)
+        return ZMIRConstNull(genType(ctx, info.to));
+    if (!val) return NULL;
+
+    switch (info.kind) {
+    case Z_CAST_NOOP:
+        return val;
+    case Z_CAST_OPTIONAL:
+        return castToOptional(ctx, val, info.from, info.to);
+    case Z_CAST_FIELD:
+        for (usize i = 0; i < veclen(fieldPath); i++) {
+            val = ZMIRBuildExtractValue(
+                ctx->builder, val, fieldPath[i], label(ctx, "cast.field"));
+        }
+        return val;
+    default:
+        return castValue(ctx, val, info.from, info.to);
     }
-    return val;
 }
 
 static ZMIRValueRef castToSum(ZCodegen *ctx, ZNode *node) {
@@ -2771,16 +2786,14 @@ static ZMIRValueRef genCast(ZCodegen *ctx, ZNode *node) {
     ZNode *expr    = node->castExpr.expr;
 
     switch (info.kind) {
-    case Z_CAST_NOOP:       return genExpr(ctx, expr);
-    case Z_CAST_OPTIONAL:   return castToOptional(ctx, node);
     case Z_CAST_FACET:
         return genFacetConstruct(ctx, getStackValue(ctx, node), info.to, expr);
     case Z_CAST_ARRAY_PTR:  return castArrayToPtr(ctx, node);
     case Z_CAST_ARRAY_LIT:  return castArrayLit(ctx, node);
-    case Z_CAST_FIELD:      return castStructField(ctx, node);
 
     case Z_CAST_NONE:
-        if (info.to->kind == Z_TYPE_OPTIONAL) return castToOptional(ctx, node);
+        /* none is not generated: buildCast makes the empty optional. */
+        if (info.to->kind == Z_TYPE_OPTIONAL) return buildCast(ctx, NULL, info, NULL);
         break;
 
     case Z_CAST_SUM:
@@ -2793,6 +2806,10 @@ static ZMIRValueRef genCast(ZCodegen *ctx, ZNode *node) {
             return castToInterp(ctx, node);
         break;
 
+    /* These only need the value, see buildCast. */
+    case Z_CAST_NOOP:
+    case Z_CAST_OPTIONAL:
+    case Z_CAST_FIELD:
     case Z_CAST_NUMERIC:
     case Z_CAST_POINTER:
     case Z_CAST_INVALID:
@@ -2800,7 +2817,7 @@ static ZMIRValueRef genCast(ZCodegen *ctx, ZNode *node) {
     }
 
     ZMIRValueRef val = genExpr(ctx, expr);
-    return castValue(ctx, val, info.from, info.to);
+    return buildCast(ctx, val, info, node->castExpr.fieldPath);
 }
 
 /* dest: optional pre-allocated slot to write into (e.g. an array element GEP).
@@ -4945,14 +4962,6 @@ static ZMIRValueRef genForwardDecl(ZCodegen *ctx, ZNode *node) {
     }
     return NULL;
 }
-
-// static void *compileModule(void *arg) {
-//     ZCodegen *ctx = (ZCodegen *)arg;
-//     useAllocator(get_allocator(ctx));
-//     initNativeTypes(ctx);
-//     compile(ctx, ctx->module->module);
-//     return NULL;
-// }
 
 static void compileModule(ZTaskCtx *task_ctx) {
     ZCodegen *ctx = (ZCodegen *)task_ctx->ctx;
