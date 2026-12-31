@@ -129,6 +129,9 @@ typedef struct {
     hashset_t               seenModuleDecls;
     hashset_t               seenModuleDefs;
 
+    ZBuiltinOS              targetOS;
+    ZBuiltinArch            targetArch;
+
     ZLLVMTypeInfo           *typeInfos;
 } ZCodegen;
 

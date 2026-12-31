@@ -24,6 +24,7 @@ static const ZAnnotationSpec Literal = {
 };
 
 #define None { NULL, 0, 0, 0, 0, 0, false, NULL }
+#define ANNOTATION_LIT(l) (ZAnnotationSpec){ l, Z_ANN_IDENT, 0, Z_TRG_FUNC, 0, 0, true, NULL }
 
 static ZAnnotationSpec LangItemsSpec[] = {
     #define LANG(id, name, type, func, valid) { name, Z_ANN_IDENT, id, Z_TRG_##type, 0, 0, false, NULL },
@@ -33,9 +34,8 @@ static ZAnnotationSpec LangItemsSpec[] = {
 };
 
 static ZAnnotationSpec InlineArgs[] = {
-    { "always", Z_ANN_IDENT, 0, Z_TRG_FUNC, 0, 0, true, NULL },
-    { "never",  Z_ANN_IDENT, 0, Z_TRG_FUNC, 0, 0, true, NULL },
-
+    ANNOTATION_LIT("always"),
+    ANNOTATION_LIT("never"),
     None
 };
 
@@ -61,6 +61,14 @@ static ZAnnotationSpec Annotations[] = {
     { "sealed",         Z_ANN_IDENT,                0, Z_TRG_ENUM | Z_TRG_STRUCT,   0, 0, true, NULL            },
     { "deprecated",     Z_ANN_NESTED,               0,              Z_TRG_FUNC,     1, 1, true,
         (ZAnnotationSpec[]){ Literal, None }
+    },
+
+    { "callconv",       Z_ANN_NESTED,               0, Z_TRG_FUNC,                  1, 1, true,
+        (ZAnnotationSpec[]){
+            ANNOTATION_LIT("c"),
+            ANNOTATION_LIT("tail"),
+            None
+        }
     },
 
     None
