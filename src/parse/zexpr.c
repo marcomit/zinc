@@ -869,6 +869,7 @@ ZVarDestructPattern *parseDestructVar(ZParser *parser, bool conditional) {
 ZVarDestructPattern *parseMultiDestructVar(ZParser *parser, bool condition) {
     ZToken *start = peek(parser);
     ZVarDestructPattern *pattern = parseDestructVar(parser, condition);
+    if (!pattern) return NULL;
     if (match(parser, TOK_COMMA)) {
         ZVarDestructPattern **list = NULL;
         vecpush(list, pattern);

@@ -215,6 +215,8 @@ DIAG(Z3061, Z_ERROR,    "'%s' is a static function, facet implementation rejects
 DIAG(Z3062, Z_ERROR,    "Expected '%s', got '%s'", "Inside a facet impl, all methods must have the same receiver type")
 DIAG(Z3063, Z_ERROR,    "Match expression must have the same type on every arm", NULL)
 DIAG(Z3064, Z_ERROR,    "Match expression must have a default case!", NULL)
+DIAG(Z3065, Z_WARNING,  "Field '%s' not initialized in the struct literal", NULL)
+DIAG(Z3066, Z_WARNING,  "Duplicate field '%s' in the struct literal", NULL)
 
 /* ---------------- Code generation (src/codegen/) ---------------- */
 DIAG(Z4001, Z_ERROR,    "unknown primitive type '%s'", NULL)

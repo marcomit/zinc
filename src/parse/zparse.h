@@ -127,6 +127,7 @@ void pushErrorCheckpoint(ZParser *);
 void commitErrors(ZParser *);
 void rollbackErrors(ZParser *);
 bool isValidToken(ZParser *, ZTokenType *, size_t);
+void setFieldsIndex(vec(ZNode *));
 
 static inline void sinchronize(ZParser *parser, ZTokenType opening, ZTokenType closing) {
     usize level = 1;

@@ -454,7 +454,6 @@ ZType *resolveMatch(ZThreadSem *ctx, ZNode *curr, ZType *inferred) {
 
     vec(ZNode *) arms   = curr->match.arms;
     ZType *prev         = NULL;
-    bool defaultArm     = false;
     vec(ZVarDestructPattern *) patterns = NULL;
     vecreservewith(patterns, veclen(arms), ctx->allocator);
 

@@ -651,6 +651,20 @@ static bool isLvalue(ZNode *node) {
     }
 }
 
+static void fillFieldDefaults(ZThreadSem *ctx, vec(ZNode *) fields, bool *seen, bool partial) {
+    for (usize i = 0; i < veclen(fields); i++) {
+        if (seen[i]) continue;
+        ZNode *field = fields[i];
+        if (field->type == NODE_EMBED_FIELD) continue;
+        if (field->field.defaultValue) {
+            // vecpush(curr->structlit.fields, field);
+        } else {
+            zlog(ctx->state, field->tok, Z3065, stoken(field->tok));
+        }
+    }
+
+}
+
 static ZType *resolveStructLit(ZThreadSem *ctx, ZNode *curr, ZType *inferred) {
     ZType *symType      = NULL;
     ZSymbol *structSym  = NULL;
@@ -671,7 +685,6 @@ static ZType *resolveStructLit(ZThreadSem *ctx, ZNode *curr, ZType *inferred) {
 
         if (symType->kind != Z_TYPE_STRUCT) return NULL;
         structSym   = resolve(ctx, symType->strct.name);
-
     } else {
         usize i;
         structSym   = resolveModuleChain(ctx, curr->structlit.chain, &i);
@@ -694,13 +707,11 @@ static ZType *resolveStructLit(ZThreadSem *ctx, ZNode *curr, ZType *inferred) {
     }
 
     usize expectedLen   = veclen(symType->strct.fields);
-    usize optionals     = countOptionalFields(symType->strct.fields);
-    usize gotLen        = veclen(curr->structlit.fields);
-    if (expectedLen - optionals != gotLen) {
-        if (!query(curr->annotations, "partial")) {
-            zlog(ctx->state, curr->tok, Z3010, expectedLen, gotLen);
-        }
-    }
+    bool partial        = query(curr->annotations, "partial");
+
+    usize seenLen       = sizeof(bool) * veclen(symType->strct.fields);
+    bool *seenFields    = aalloc(ctx->allocator, seenLen);
+    memset(seenFields, 0, seenLen);
 
     for (usize i = 0; i < veclen(curr->structlit.fields); i++) {
         ZNode *field        = curr->structlit.fields[i];
@@ -710,6 +721,10 @@ static ZType *resolveStructLit(ZThreadSem *ctx, ZNode *curr, ZType *inferred) {
             zlog(ctx->state, field->tok, Z3011);
             continue;
         }
+        if (seenFields[structField->field.index]) {
+            zlog(ctx->state, field->tok, Z3066, stoken(field->tok));
+        }
+        seenFields[structField->field.index] = true;
 
         ZType *expectedType = resolveTypeRef(ctx, structField->field.type);
         ZType *type         = resolveType(ctx, field->varDecl.rvalue, expectedType);
@@ -739,6 +754,7 @@ static ZType *resolveStructLit(ZThreadSem *ctx, ZNode *curr, ZType *inferred) {
             );
         }
     }
+
     return symType;
 }
 

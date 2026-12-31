@@ -192,9 +192,10 @@ ZType *parseAnonStruct(ZParser *parser, ZAnnotation **annotations) {
     //     regions = parseRegions(parser);
     // }
 
-    ZNode **fields = parseGenericList(parser,
+    vec(ZNode *) fields = parseGenericList(parser,
             TOK_LBRACKET, TOK_RBRACKET,
             parseStructField, false);
+    setFieldsIndex(fields);
 
     ZType *type                 = maketype(parser->allocator, Z_TYPE_STRUCT);
     type->annotations           = annotations;
